@@ -110,7 +110,15 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .pubbar a{color:var(--ink)}
 .cal{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
 .cal-h{display:flex;align-items:center;gap:8px}
-.cal-t{font-size:13px}
+.cal-t{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0;border:0;background:none;font:600 13px Inter,sans-serif;color:var(--ink);text-align:left}
+.cal-t>span:first-child{margin-right:auto}
+.cal-t:hover:not(:disabled){border:0}
+.cal-st{font:600 11px "JetBrains Mono",monospace;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.cal-st.on{color:#fff;border-color:var(--c)}
+.chev{transition:transform .2s;color:var(--mute)}
+.cal-t[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.cal-body{display:flex;flex-direction:column;gap:6px}
+.cal-body[hidden]{display:none}
 .sel{flex:1;min-width:0}
 .sel select{width:100%}
 .cal .small{line-height:1.35}
@@ -336,14 +344,18 @@ function calSummary(c){
   const gap = won - pred, verdict = Math.abs(gap) <= 0.02 ? "honest" : gap < 0 ? "too sure" : "too careful";
   return {pred, won, gap, verdict, n};
 }
+const calOpen = new Set((store.get("botdesk.calOpen", "") || "").split(",").filter(Boolean));
 function calRow(b, r){
   if (MODE !== "app" || !live) return "";
   const c = r.calib, s = calSummary(c), on = !!r.calibOn;
   const txt = !s ? "No data yet"
     : `Said ${(s.pred*100).toFixed(1)}%, won ${(s.won*100).toFixed(1)}% · <span class="${s.verdict === "honest" ? "up" : "dn"}">${s.verdict}</span> · ${c.points} pts${c.ready ? "" : " (need 200)"}`;
   const wait = on && !(c && c.ready);
+  const open = calOpen.has(b.id);
   return `<div class="cal">
-    <strong class="cal-t">Calibration</strong>
+    <button class="cal-t" data-act="caltoggle" aria-expanded="${open}" aria-controls="cal-${b.id}">
+      <span>Calibration</span><span class="cal-st ${on ? "on" : ""}">${on ? (wait ? "ON · waiting" : "ON") : "OFF"}</span><span class="chev" aria-hidden="true">▾</span></button>
+    <div class="cal-body" id="cal-${b.id}" ${open ? "" : "hidden"}>
     <div class="cal-h"><label class="sel"><span class="sr">Calibration for ${esc(b.name)}</span>
         <select data-act="calibsel" aria-label="Calibration for ${esc(b.name)}">
           <option value="off" ${on ? "" : "selected"}>OFF · raw model</option>
@@ -351,7 +363,7 @@ function calRow(b, r){
         </select></label>
       <button data-act="calrun" class="ico" title="Recalculate calibration for all bots" aria-label="Recalculate calibration">↻</button></div>
     ${calChart(b)}
-    <span class="small">${txt}</span></div>`;
+    <span class="small">${txt}</span></div></div>`;
 }
 function calChart(b){
   const c = S[b.id].calib, W = 260, H = 170, L = 30, T = 8, R = 18, B = 22;
@@ -510,6 +522,10 @@ $("#cards").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
   const id = btn.closest(".card").dataset.id;
   if (btn.dataset.act === "calrun") { recalc(btn); return; }
+  if (btn.dataset.act === "caltoggle") {
+    calOpen.has(id) ? calOpen.delete(id) : calOpen.add(id); store.set("botdesk.calOpen", [...calOpen].join(","));
+    const open = calOpen.has(id); btn.setAttribute("aria-expanded", open); btn.nextElementSibling.hidden = !open; return;
+  }
   if (btn.dataset.act === "log") { openTerm(termBot === id && !$("#term").hidden ? null : id); return; }
   if (btn.dataset.act === "trades") { filter = filter === id ? null : id; render(); if (filter) $("#tTitle").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); return; }
   act(id, btn.dataset.act);
