@@ -730,8 +730,18 @@ async function bootApp(){
   }
   D.app.dock.setIcon(icon()).catch(() => {});
   D.window.setOptions({width: 1180, height: 860, minWidth: 420, minHeight: 520, backgroundColor: "#050505"}).catch(() => {});
-  const state = await D.permissions.state("full-access").catch(() => "unavailable");
+  let state = await D.permissions.state("full-access").catch(() => "unavailable");
+  for (let i = 0; i < 6 && state === "unavailable"; i++) {        // the app may still be signing in
+    await new Promise(r => setTimeout(r, 1500));
+    state = await D.permissions.state("full-access").catch(() => "unavailable");
+  }
   if (state === "granted") return goLive();
+  if (state === "prompt") {                                       // new version: ask by itself, no click needed
+    notice("Connecting to your bots… allow access in the dialog.");
+    const got = await D.permissions.request(["full-access"]).catch(() => null);
+    if (got?.["full-access"] === "granted") return goLive();
+    state = await D.permissions.state("full-access").catch(() => state);
+  }
   if (state === "unavailable") { notice("This app needs file and program access to read your bots, and it is not available right now. Try reopening the app."); return; }
   notice("Showing a saved preview. Allow access so the app can read your bots and start or stop them.", state === "denied" ? "Open permissions" : "Connect to my bots", async () => {
     try { if (state === "denied") await D.permissions.manage(); else await D.permissions.request(["full-access"]);
