@@ -329,7 +329,7 @@ function render(){
   $("#fTrades").textContent = n;
   const running = BOTS.filter(b => ["running","paused"].includes(S[b.id].status)).length;
   $("#fRun").textContent = live ? `● ${running} / ${BOTS.length} running` : "● – running";
-  const ranked = [...st].sort((a,b) => b.s.pnl - a.s.pnl);
+  const ranked = [...st].sort((a,b) => (b.s.done.length > 0) - (a.s.done.length > 0) || b.s.pnl - a.s.pnl);   // bots with trades first, then by P&L
 
   $("#lb").innerHTML = ranked.map(({b, s}) => `<a class="panel lbi" href="#card-${b.id}" data-go="${b.id}" title="Go to the ${esc(b.name)} card"><span class="av">${mech(b,40)}</span><span style="font-weight:600">${esc(b.name)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}" style="font-weight:800;font-size:18px">${s.done.length?money(s.pnl):"$0.00"}</span><span class="small">${s.wins} W · ${s.losses} L${s.open?` · ${s.open} open`:""}</span><span class="num small">$${s.bank.toFixed(2)}</span></a>`).join("");
   const w = S.lockin.data?.windows; $("#pcheck").hidden = !w;
