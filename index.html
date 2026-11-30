@@ -176,7 +176,6 @@ tr.new td{animation:nr 3s}
     <section class="panel chartp">
       <div class="top">
         <div><div class="small">Total P&amp;L, all bots</div><p class="hd num" id="fTotal">–</p></div>
-        <p class="small" id="finding" style="max-width:46ch;margin:0">Loading the bots…</p>
         <div style="margin-left:auto;text-align:right"><div class="small">Trades closed</div><div class="num" id="fTrades" style="font-size:22px;font-weight:800">–</div></div>
       </div>
       <div class="fig"><svg id="chart" role="img" aria-label="Running profit and loss of each bot over time"></svg></div>
@@ -305,11 +304,7 @@ function render(){
   const running = BOTS.filter(b => ["running","paused"].includes(S[b.id].status)).length;
   $("#fRun").textContent = live ? `● ${running} / ${BOTS.length} running` : "● – running";
   const ranked = [...st].sort((a,b) => b.s.pnl - a.s.pnl);
-  const withT = ranked.filter(x => x.s.done.length);
-  if (withT.length) { const lead = withT[0], worst = withT[withT.length-1];
-    let f = `${lead.b.name} leads with ${money(lead.s.pnl)} over ${lead.s.done.length} trades` + (lead.s.losses ? `, ${lead.s.losses} lost.` : ", no losses yet.");
-    if (worst !== lead) f += ` ${worst.b.name} is at ${money(worst.s.pnl)}.`;
-    $("#finding").textContent = f + " Each bot needs 300 trades before the numbers mean much."; }
+
   $("#lb").innerHTML = ranked.map(({b, s}) => `<div class="panel lbi"><span class="av">${mech(b,40)}</span><span style="font-weight:600">${esc(b.name)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}" style="font-weight:800;font-size:18px">${s.done.length?money(s.pnl):"$0.00"}</span><span class="small">${s.wins} W · ${s.losses} L${s.open?` · ${s.open} open`:""}</span><span class="num small">$${s.bank.toFixed(2)}</span></div>`).join("");
   const w = S.lockin.data?.windows; $("#pcheck").hidden = !w;
   if (w) $("#pcheck").textContent = `Price check: our BTC average matched Kalshi's result in ${w.agree} / ${w.n} windows.`;
