@@ -96,6 +96,14 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .lv-row{display:flex;justify-content:space-between;gap:8px;font-size:13px}
 .lv-bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
 .lv-bar i{display:block;height:100%;background:var(--c);transition:width .6s}
+.term{padding:0;overflow:hidden;border-top:3px solid var(--c,var(--red))}
+.term[hidden]{display:none}
+.term-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line)}
+.term-h .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-right:auto}
+.term-h .tabs button{min-height:36px;padding:0 12px}
+.term-h .tabs button[aria-pressed="true"]{border-color:var(--c);color:#fff;background:#1d1d20}
+.term pre{margin:0;height:340px;overflow:auto;padding:12px 14px;background:#000;font:12.5px/1.55 "JetBrains Mono",Consolas,monospace;color:#c9c9cc;white-space:pre-wrap;word-break:break-word}
+.term pre .t{color:#5f5f64}.term pre .b{color:var(--c);font-weight:700}.term pre .w{color:#fff;font-weight:700}.term pre .e{color:var(--neg);font-weight:700}
 .lv-ok{color:#fff}.lv-no{color:var(--neg)}
 .flash-up{animation:fu 1.2s}
 .flash-dn{animation:fd 1.2s}
@@ -150,6 +158,10 @@ tr.new td{animation:nr 3s}
     </aside>
   </div>
   <p class="toast" id="toast" role="status"></p>
+  <section class="panel term" id="term" hidden>
+    <div class="term-h"><div class="tabs" id="termTabs"></div><span class="small" id="termNote"></span><button id="termStatus">Status</button><button id="termClose" aria-label="Close terminal">Close</button></div>
+    <pre id="termOut" tabindex="0" aria-live="off"></pre>
+  </section>
   <div class="cards" id="cards"></div>
   <section class="panel tbl">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px"><h2 class="hd" id="tTitle" style="font-size:24px">Latest trades</h2><button id="tAll" hidden>Show all bots</button></div>
@@ -256,7 +268,7 @@ function render(){
   if (w) $("#pcheck").textContent = `Price check: our BTC average matched Kalshi's result in ${w.agree} / ${w.n} windows.`;
   $("#cards").innerHTML = st.map(({b, s, r}) => {
     const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null, pr = Math.min(100, s.done.length / GOAL * 100);
-    const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}` : "";
+    const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}<button data-act="log" ${!live ? "disabled" : ""} aria-pressed="${termBot===b.id}">Log</button>` : "";
     return `<article class="panel card" data-id="${b.id}" style="border-top-color:${b.color};--c:${b.color}">
       <div class="ch">${mech(b,56)}<div class="nm"><h2 class="hd">${esc(b.name)}</h2>${pillFor(r)}</div></div>
       <p class="small" style="margin:-6px 0 0">${esc(b.blurb)}</p>
@@ -366,6 +378,7 @@ setInterval(clock, 1000); setInterval(() => { if (Object.values(LIVE).some(L => 
 $("#cards").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
   const id = btn.closest(".card").dataset.id;
+  if (btn.dataset.act === "log") { openTerm(termBot === id && !$("#term").hidden ? null : id); return; }
   if (btn.dataset.act === "trades") { filter = filter === id ? null : id; render(); if (filter) $("#tTitle").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); return; }
   act(id, btn.dataset.act);
 });
@@ -387,9 +400,55 @@ function tickPublic(){
   $("#upd").textContent = `Updated ${when} · every 5 min`; render();
 }
 
+/* ---------- terminal panel: shows each bot's bot.log ---------- */
+let termBot = null, termText = "", termTimer = null;
+function colorLine(l){
+  const m = l.match(/^(\S+\s+\S+(?:\s[AP]M)?)\s{2}(.*)$/); const t = m ? m[1] : "", msg = m ? m[2] : l;
+  const cls = /error|failed|Traceback/i.test(msg) ? "e" : /PAPER BUY|SIGNAL|RESTING BUY/.test(msg) ? "b"
+    : /pnl \$-/.test(msg) ? "e" : /SETTLED|PAPER SELL|HOLD/.test(msg) ? "w" : "";
+  return (t ? `<span class="t">${esc(t)}</span>  ` : "") + (cls ? `<span class="${cls}">${esc(msg)}</span>` : esc(msg));
+}
+function paintTerm(text, note){
+  const pre = $("#termOut"), atEnd = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  const lines = text.split(/\r?\n/).filter(Boolean).slice(-400);
+  pre.innerHTML = lines.length ? lines.map(colorLine).join("\n") : '<span class="t">No log lines yet. Restart this bot once so it starts writing its log file.</span>';
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+  $("#termNote").textContent = note || "";
+}
+async function pollTerm(){
+  if (!termBot || !D?.fs) return;
+  const b = BOTS.find(x => x.id === termBot), t = await readText(`~/${b.data}/bot.log`);
+  if (t !== null && t !== termText) { termText = t; paintTerm(t, "Live · updates every 2 s"); }
+  else if (t === null) paintTerm("", "");
+}
+function openTerm(id){
+  termBot = id; termText = ""; clearInterval(termTimer);
+  $("#term").hidden = !id;
+  if (id) {
+    const b = BOTS.find(x => x.id === id); $("#term").style.setProperty("--c", b.color);
+    $("#termTabs").innerHTML = BOTS.map(x => `<button data-tb="${x.id}" aria-pressed="${x.id === id}" style="--c:${x.color}">${esc(x.name)}</button>`).join("");
+    $("#termOut").innerHTML = ""; pollTerm(); termTimer = setInterval(pollTerm, 2000);
+    $("#term").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest"});
+  }
+  render();
+}
+$("#termTabs").addEventListener("click", e => { const t = e.target.closest("button[data-tb]"); if (t) openTerm(t.dataset.tb); });
+$("#termClose").onclick = () => openTerm(null);
+$("#termStatus").onclick = async () => {
+  const b = BOTS.find(x => x.id === termBot), f = safeFolder(); if (!b || !f) return;
+  $("#termStatus").disabled = true; $("#termNote").textContent = "Running status…";
+  try { const r = await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} ${b.script} status`, {timeout: 30000});
+    clearInterval(termTimer); termText = "";
+    $("#termOut").innerHTML = esc((r.stdout || "") + (r.stderr || "")) || "No output.";
+    $("#termNote").textContent = "Status snapshot · click the bot's tab to go back to the live log";
+  } catch(e) { $("#termNote").textContent = "Status failed: " + e.message; }
+  $("#termStatus").disabled = false;
+};
+
 /* ---------- app mode: desktop app reads files and runs bots ---------- */
 const folder = () => $("#sFolder")?.value.trim() || "";
 const py = () => $("#sPy")?.value.trim() || "python";
+const hideWin = () => !!$("#sHide")?.checked;
 function enc(s){ let b = ""; for (const ch of s){ const c = ch.charCodeAt(0); b += String.fromCharCode(c & 255, c >> 8); } return btoa(b); }
 async function readText(p){ try { return await D.fs.readFile(p, "utf8"); } catch(e){ return null; } }
 async function processes(){
@@ -418,7 +477,13 @@ function safeFolder(){ const f = folder();
   if (!/^[\w.\- ]+$/.test(py())) { toast("Check the Python command in Settings."); return null; } return f; }
 async function start(b){ const f = safeFolder(); if (!f) return;
   if (!(await D.fs.exists(f + "\\" + b.script).catch(() => false))) { toast(`${b.script} is not in ${f}. Check the bot folder in Settings.`); return; }
-  await D.childProcess.exec(`start "${b.name} bot" /D "${f}" cmd /k ${py()} ${b.script} run`); toast(`${b.name} started in its own terminal window.`); }
+  if (hideWin()) {
+    const ps = `Start-Process -FilePath '${py()}' -ArgumentList '${b.script} run' -WorkingDirectory '${f.replace(/'/g, "''")}' -WindowStyle Hidden`;
+    await D.childProcess.exec("powershell -NoProfile -NonInteractive -EncodedCommand " + enc(ps), {timeout: 20000});
+    toast(`${b.name} started in the background. Click Log to see its output.`);
+  } else {
+    await D.childProcess.exec(`start "${b.name} bot" /D "${f}" cmd /k ${py()} ${b.script} run`); toast(`${b.name} started in its own terminal window.`);
+  } }
 async function stop(b){ for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
 async function act(id, a){
   const b = BOTS.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
@@ -444,7 +509,8 @@ async function goLive(){
   try { home = await D.os.homedir(); } catch(e) {}
   $("#sFolder").value = store.get("botdesk.folder", home ? home + "\\OneDrive\\Desktop\\kalshi15bot" : "");
   $("#sPy").value = store.get("botdesk.py", "python");
-  $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); toast("Settings saved."); refresh(); };
+  $("#sHide").checked = store.get("botdesk.hide", "0") === "1";
+  $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); store.set("botdesk.hide", hideWin() ? "1" : "0"); toast("Settings saved. The window choice applies the next time a bot starts."); refresh(); };
   await refresh(); setInterval(refresh, 10000); setInterval(pollLive, 2000); pollLive();
 }
 async function bootApp(){
