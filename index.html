@@ -104,6 +104,10 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .term-h .tabs button[aria-pressed="true"]{border-color:var(--c);color:#fff;background:#1d1d20}
 .term pre{margin:0;height:340px;overflow:auto;padding:12px 14px;background:#000;font:12.5px/1.55 "JetBrains Mono",Consolas,monospace;color:#c9c9cc;white-space:pre-wrap;word-break:break-word}
 .term pre .t{color:#5f5f64}.term pre .b{color:var(--c);font-weight:700}.term pre .w{color:#fff;font-weight:700}.term pre .e{color:var(--neg);font-weight:700}
+.pubbar{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:12px 16px}
+.pubbar[hidden]{display:none}
+.pubbar .btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.pubbar a{color:var(--ink)}
 .lv-ok{color:#fff}.lv-no{color:var(--neg)}
 .flash-up{animation:fu 1.2s}
 .flash-dn{animation:fd 1.2s}
@@ -162,6 +166,7 @@ tr.new td{animation:nr 3s}
     <div class="term-h"><div class="tabs" id="termTabs"></div><span class="small" id="termNote"></span><button id="termStatus">Status</button><button id="termClose" aria-label="Close terminal">Close</button></div>
     <pre id="termOut" tabindex="0" aria-live="off"></pre>
   </section>
+  <section class="panel pubbar" id="pubbar" hidden></section>
   <div class="cards" id="cards"></div>
   <section class="panel tbl">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px"><h2 class="hd" id="tTitle" style="font-size:24px">Latest trades</h2><button id="tAll" hidden>Show all bots</button></div>
@@ -188,6 +193,8 @@ const BOTS = [
   ,{id:"swing", name:"Breakout Swing", script:"swing_bot.py", data:".kalshi_swing", stop:"STOP_SWING", color:"#b06cff", re:/swing_bot\.py/i, blurb:"10–3 min left · stop at 50% retrace, exit when Kalshi catches up (3:1+)",
    visor: circ(32,27,6.5)+" M18 26 h7 v2 h-7 Z M39 26 h7 v2 h-7 Z", glint:"M29 24.5 l2 -1.5", chest:"M32 48 L33.8 51.6 L37.8 52.1 L34.9 54.9 L35.6 58.8 L32 56.9 L28.4 58.8 L29.1 54.9 L26.2 52.1 L30.2 51.6 Z"}
 ];
+const PUB = {id:"publish", name:"Publisher", script:"publish.py", data:".kalshi_publish", stop:"", color:"#e1121b", re:/publish\.py/i};
+const ALL = [...BOTS, PUB];
 const GOAL = 300;
 const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600]};   // seconds before close each bot may trade
 const last = {}, seen = new Set(); let firstDraw = true;
@@ -196,7 +203,7 @@ const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const money = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
 const store = {get(k,d){try{return localStorage.getItem(k) ?? d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let D = null, live = false, home = "", busy = false, filter = null, updated = null;
-const S = {}; BOTS.forEach(b => S[b.id] = {data:null, procs:[], paused:false, last:null, status:"unknown"});
+const S = {}; ALL.forEach(b => S[b.id] = {data:null, procs:[], paused:false, last:null, status:"unknown"});
 
 const mech = (b, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" style="flex:none"><ellipse cx="32" cy="61.5" rx="22" ry="2.5" fill="#000" opacity=".6"/><path d="M5 60 L13 47 L24 45 H40 L51 47 L59 60 Z" fill="#141416" stroke="#2c2c2f"/><path d="M13 47 L24 45 M51 47 L40 45 M8 56 L15 49 M56 56 L49 49" stroke="${b.color}" stroke-width="1.6" stroke-linecap="round"/><path d="${b.chest}" fill="${b.color}"/><rect x="26" y="42" width="12" height="6" fill="#0c0c0d"/><path d="M17 7 H47 L54 20 L52 38 L41 47 H23 L12 38 L10 20 Z" fill="#202023" stroke="#38383c" stroke-width="1.2" stroke-linejoin="round"/><path d="M18 9 H46 L51 18 H13 Z" fill="#2c2c30"/><path d="M41 10 L37 17" stroke="#4a4a4e" stroke-width="1.2" stroke-linecap="round"/><path d="M10 20 L6 23 V33 L11 36 Z M54 20 L58 23 V33 L53 36 Z" fill="#18181a" stroke="#38383c"/><path d="M7 26 h3 M7 29.5 h3 M54 26 h3 M54 29.5 h3" stroke="${b.color}" stroke-width="1.4" stroke-linecap="round" opacity=".85"/><path d="${b.visor}" fill="none" stroke="${b.color}" stroke-width="5" stroke-linejoin="round" opacity=".28"/><path d="${b.visor}" fill="${b.color}"/><path d="${b.glint}" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/><path d="M25 39.5 h14 M26.5 42.5 h11" stroke="#3a3a3e" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
@@ -292,7 +299,7 @@ function render(){
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
   $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades"; $("#tAll").hidden = !fb;
-  paintLive();
+  paintLive(); renderPub();
   if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
   else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
@@ -302,6 +309,25 @@ function render(){
   draw();
   liven(st, tot);
 }
+
+/* ---------- publisher strip (app only) ---------- */
+function renderPub(){
+  const el = $("#pubbar"); if (MODE !== "app" || !live) { el.hidden = true; return; }
+  const r = S.publish, L = r.data || {}, on = r.procs.length > 0;
+  const ago = L.ts ? Math.round((Date.now() / 1000 - L.ts) / 60) : null;
+  const lastTxt = ago === null ? "No publish yet" : `${L.ok ? "Last push" : "Last try FAILED"} ${ago < 1 ? "under a minute" : ago + " min"} ago`;
+  const warn = on && ago !== null && ago > 12;
+  el.hidden = false;
+  el.innerHTML = `<strong>Public page</strong>${on ? `<span class="pill run num">● PUBLISHING</span>` : `<span class="pill stop num">STOPPED</span>`}
+    <span class="small ${!L.ok && L.ts || warn ? "dn" : ""}">${esc(lastTxt)}${!L.ok && L.note ? " · " + esc(L.note) : ""} · every 5 min</span>
+    <a class="small" href="https://nishan0879.github.io/kalshi-bot-desk/" target="_blank" rel="noopener">Open page ↗</a>
+    <div class="btns"><button data-act="start" ${on ? "disabled" : ""}>Start</button><button data-act="stop" ${!on ? "disabled" : ""}>Stop</button><button data-act="restart" ${!on ? "disabled" : ""}>Restart</button><button data-act="log" aria-pressed="${termBot === "publish"}">Log</button></div>`;
+}
+$("#pubbar").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
+  if (btn.dataset.act === "log") { openTerm(termBot === "publish" && !$("#term").hidden ? null : "publish"); return; }
+  act("publish", btn.dataset.act);
+});
 
 /* ---------- live trade box in each card ---------- */
 const LIVE = {};
@@ -417,7 +443,7 @@ function paintTerm(text, note){
 }
 async function pollTerm(){
   if (!termBot || !D?.fs) return;
-  const b = BOTS.find(x => x.id === termBot), t = await readText(`~/${b.data}/bot.log`);
+  const b = ALL.find(x => x.id === termBot), t = await readText(`~/${b.data}/bot.log`);
   if (t !== null && t !== termText) { termText = t; paintTerm(t, "Live · updates every 2 s"); }
   else if (t === null) paintTerm("", "");
 }
@@ -425,8 +451,8 @@ function openTerm(id){
   termBot = id; termText = ""; clearInterval(termTimer);
   $("#term").hidden = !id;
   if (id) {
-    const b = BOTS.find(x => x.id === id); $("#term").style.setProperty("--c", b.color);
-    $("#termTabs").innerHTML = BOTS.map(x => `<button data-tb="${x.id}" aria-pressed="${x.id === id}" style="--c:${x.color}">${esc(x.name)}</button>`).join("");
+    const b = ALL.find(x => x.id === id); $("#term").style.setProperty("--c", b.color);
+    $("#termTabs").innerHTML = ALL.map(x => `<button data-tb="${x.id}" aria-pressed="${x.id === id}" style="--c:${x.color}">${esc(x.name)}</button>`).join("");
     $("#termOut").innerHTML = ""; pollTerm(); termTimer = setInterval(pollTerm, 2000);
     $("#term").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest"});
   }
@@ -435,7 +461,7 @@ function openTerm(id){
 $("#termTabs").addEventListener("click", e => { const t = e.target.closest("button[data-tb]"); if (t) openTerm(t.dataset.tb); });
 $("#termClose").onclick = () => openTerm(null);
 $("#termStatus").onclick = async () => {
-  const b = BOTS.find(x => x.id === termBot), f = safeFolder(); if (!b || !f) return;
+  const b = ALL.find(x => x.id === termBot), f = safeFolder(); if (!b || !f) return;
   $("#termStatus").disabled = true; $("#termNote").textContent = "Running status…";
   try { const r = await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} ${b.script} status`, {timeout: 30000});
     clearInterval(termTimer); termText = "";
@@ -468,6 +494,8 @@ async function refresh(){
       try { r.paused = await D.fs.exists(folder() + "\\" + b.stop); } catch(e) { r.paused = false; }
       if (procs) { r.procs = procs.filter(p => b.re.test(p.CommandLine || "")); r.status = r.procs.length ? (r.paused ? "paused" : "running") : "stopped"; }
     }
+    { const r = S.publish, t = await readText("~/.kalshi_publish/last.json"); try { r.data = t ? JSON.parse(t) : null; } catch(e) {}
+      if (procs) { r.procs = procs.filter(p => PUB.re.test(p.CommandLine || "")); r.status = r.procs.length ? "running" : "stopped"; } }
     $("#upd").textContent = "Updated " + new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) + " · every 10 s";
     render();
   } finally { busy = false; }
@@ -486,7 +514,7 @@ async function start(b){ const f = safeFolder(); if (!f) return;
   } }
 async function stop(b){ for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
 async function act(id, a){
-  const b = BOTS.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
+  const b = ALL.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
   try {
     if (a === "start") await start(b);
     if (a === "stop") await stop(b);
