@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kalshi Bot Desk</title>
-<meta name="description" content="Live paper-trading results of six Kalshi BTC 15-minute bots.">
+<meta name="description" content="Live paper-trading results of seven Kalshi BTC 15-minute bots.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@400;600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -222,6 +222,8 @@ const BOTS = [
    visor: circ(32,27,6.5)+" M18 26 h7 v2 h-7 Z M39 26 h7 v2 h-7 Z", glint:"M29 24.5 l2 -1.5", chest:"M32 48 L33.8 51.6 L37.8 52.1 L34.9 54.9 L35.6 58.8 L32 56.9 L28.4 58.8 L29.1 54.9 L26.2 52.1 L30.2 51.6 Z"}
   ,{id:"lite", name:"Swing Lite", script:"swing_lite_bot.py", data:".kalshi_lite", stop:"STOP_LITE", color:"#ff6fb0", re:/swing_lite_bot\.py/i, blurb:"10–3 min left · Breakout Swing rules with 2:1 reward to risk",
    visor: circ(32,27,5)+" M17 26 h9 v2 h-9 Z M38 26 h9 v2 h-9 Z", glint:"M29.5 25 l2 -1.5", chest:"M28 50 h8 l-4 7 Z"}
+  ,{id:"even", name:"Swing Even", script:"swing_even_bot.py", data:".kalshi_even", stop:"STOP_EVEN", color:"#7ed957", re:/swing_even_bot\.py/i, blurb:"10–3 min left · Breakout Swing rules with 1:1 reward to risk",
+   visor:"M16 25 h32 v4 h-32 Z", glint:"M20 26.5 h5", chest:"M27 50 h10 v3 h-10 Z M27 55 h10 v3 h-10 Z"}
   ,{id:"fade", name:"Fade the Spike", script:"fade_bot.py", data:".kalshi_fade", stop:"STOP_FADE", color:"#19c2a4", re:/fade_bot\.py/i, blurb:"12–4 min left · buys against a spike when Kalshi overreacts",
    visor:"M15 30 L24 22 L32 28 L40 22 L49 30 L46 32 L40 27 L32 33 L24 27 L18 32 Z", glint:"M20 27 l3 -2.5", chest:"M26 54 Q32 46 38 54 M32 50 v6"}
 ];
@@ -231,7 +233,7 @@ const SUP = {id:"autostart", name:"Auto-start", script:"supervisor.py", data:".k
 const ALL = [...BOTS, PUB, REC];
 const TERMS = [...ALL, SUP];
 const GOAL = 300;
-const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600], lite:[180,600], fade:[240,720]};   // seconds before close each bot may trade
+const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600], lite:[180,600], even:[180,600], fade:[240,720]};   // seconds before close each bot may trade
 const last = {}, seen = new Set(); let firstDraw = true;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
