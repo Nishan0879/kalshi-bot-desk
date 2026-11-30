@@ -372,7 +372,8 @@ function render(){
   $("#lb").innerHTML = ranked.map(({b, s}) => `<a class="panel lbi" href="#card-${b.id}" data-go="${b.id}" title="Go to the ${esc(b.name)} card"><span class="av">${mech(b,32)}</span><span style="font-weight:600">${esc(b.name)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}" style="font-weight:800;font-size:16px">${s.done.length?money(s.pnl):"$0.00"}</span><span class="small">${s.wins} W · ${s.losses} L${s.open?` · ${s.open} open`:""}</span><span class="num small">$${s.bank.toFixed(2)}</span></a>`).join("");
   const w = S.lockin.data?.windows; $("#pcheck").hidden = !w;
   if (w) $("#pcheck").textContent = `Price check: our BTC average matched Kalshi's result in ${w.agree} / ${w.n} windows.`;
-  $("#cards").innerHTML = st.map(({b, s, r}) => {
+  const byWindow = [...st].sort((x, y) => WIN[y.b.id][1] - WIN[x.b.id][1] || WIN[y.b.id][0] - WIN[x.b.id][0]);   // earliest trading window first
+  $("#cards").innerHTML = byWindow.map(({b, s, r}) => {
     const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null, pr = Math.min(100, s.done.length / GOAL * 100);
     const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}<button data-act="log" ${!live ? "disabled" : ""} aria-pressed="${termBot===b.id}">Log</button>` : "";
     return `<article class="panel card" id="card-${b.id}" data-id="${b.id}" style="border-top-color:${b.color};--c:${b.color}">
