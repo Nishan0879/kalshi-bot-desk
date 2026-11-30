@@ -108,6 +108,16 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .pubbar[hidden]{display:none}
 .pubbar .btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pubbar a{color:var(--ink)}
+.cal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.cal .small{line-height:1.35}
+.cal button{min-height:36px;padding:0 12px;white-space:nowrap}
+.cal button[aria-pressed="true"]{border-color:var(--c);background:#1d1d20;color:#fff}
+.calp{padding:16px}
+.calp[hidden]{display:none}
+.calg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin-top:10px}
+.calg figure{margin:0}
+.calg svg{width:100%;height:auto;display:block}
+.calg svg text{font:11px "JetBrains Mono",monospace;fill:#7a7a7e}
 .lv-ok{color:#fff}.lv-no{color:var(--neg)}
 .flash-up{animation:fu 1.2s}
 .flash-dn{animation:fd 1.2s}
@@ -162,6 +172,12 @@ tr.new td{animation:nr 3s}
     </aside>
   </div>
   <p class="toast" id="toast" role="status"></p>
+  <section class="panel calp" id="calp" hidden>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h2 class="hd" style="font-size:24px;margin:0">Calibration</h2>
+      <span class="small" style="margin-right:auto">Dots on the dashed line = the win chance is honest. Below the line = the model is too sure. Updated every hour.</span>
+      <button id="calRun">Recalculate now</button></div>
+    <div class="calg" id="calg"></div>
+  </section>
   <section class="panel term" id="term" hidden>
     <div class="term-h"><div class="tabs" id="termTabs"></div><span class="small" id="termNote"></span><button id="termStatus">Status</button><button id="termClose" aria-label="Close terminal">Close</button></div>
     <pre id="termOut" tabindex="0" aria-live="off"></pre>
@@ -291,6 +307,7 @@ function render(){
         <div><dt>Break-even win rate</dt><dd class="num">${s.be===null?"–":(s.be*100).toFixed(0)+"%"}</dd></div>
       </dl>
       <div class="live" data-id="${b.id}" hidden></div>
+      ${calRow(b, r)}
       <p class="win" data-id="${b.id}"></p>
       <div><div class="prog"><span>To ${GOAL} trades</span><span class="num">${s.done.length} / ${GOAL}</span></div><div class="bar"><i style="width:${pr}%;background:${b.color}"></i></div></div>
       <p class="small" style="margin:0">${live ? (ago===null ? "Not started yet." : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} ago.`) : (MODE==="app" ? "Install the app to see live status." : "")}</p>
@@ -301,7 +318,7 @@ function render(){
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
   $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades"; $("#tAll").hidden = !fb;
-  paintLive(); renderPub(); renderRec();
+  paintLive(); renderPub(); renderRec(); renderCal();
   if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
   else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
@@ -311,6 +328,55 @@ function render(){
   draw();
   liven(st, tot);
 }
+
+/* ---------- calibration ---------- */
+function calSummary(c){
+  if (!c || !c.points) return null;
+  let n = 0, pred = 0, won = 0;
+  for (const x of c.bins) if (x.n) { n += x.n; pred += x.pred * x.n; won += x.actual * x.n; }
+  if (!n) return null; pred /= n; won /= n;
+  const gap = won - pred, verdict = Math.abs(gap) <= 0.02 ? "honest" : gap < 0 ? "too sure" : "too careful";
+  return {pred, won, gap, verdict, n};
+}
+function calRow(b, r){
+  if (MODE !== "app" || !live) return "";
+  const c = r.calib, s = calSummary(c), on = !!r.calibOn;
+  const txt = !s ? "Calibration: no data yet"
+    : `Said ${(s.pred*100).toFixed(1)}%, won ${(s.won*100).toFixed(1)}% · <span class="${s.verdict === "honest" ? "up" : "dn"}">${s.verdict}</span> · ${c.points} pts${c.ready ? "" : " (need 200)"}`;
+  const st = on ? (c && c.ready ? "ON" : "ON · waiting") : "OFF";
+  return `<div class="cal"><span class="small">${txt}</span><button data-act="calib" aria-pressed="${on}" title="ON: the bot uses the measured win chance. OFF: the raw model.">Calib ${st}</button></div>`;
+}
+function calChart(b){
+  const c = S[b.id].calib, W = 260, H = 230, L = 34, T = 10, R = 20, B = 28;
+  const x = p => L + (p - 0.5) / 0.5 * (W - L - R), y = p => H - B - (p - 0.5) / 0.5 * (H - T - B);
+  let g = `<rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="none" stroke="#262628"/>`;
+  for (const v of [0.6, 0.7, 0.8, 0.9]) g += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H-B}" stroke="#1b1b1d"/><line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#1b1b1d"/>`;
+  for (const v of [0.5, 0.75, 1]) g += `<text x="${x(v)}" y="${H-B+16}" text-anchor="middle">${v*100}%</text><text x="${L-5}" y="${y(v)+4}" text-anchor="end">${v*100}</text>`;
+  g += `<line x1="${x(.5)}" y1="${y(.5)}" x2="${x(1)}" y2="${y(1)}" stroke="#7a7a7e" stroke-dasharray="4 4"/>`;
+  if (c && c.points) {
+    const fit = [[.5,.5], ...c.bins.map(z => [z.pred, z.fit])];
+    g += `<polyline fill="none" stroke="${b.color}" stroke-width="1.5" opacity=".55" points="${fit.map(([p,q]) => `${x(p)},${y(Math.max(.5,q))}`).join(" ")}"/>`;
+    for (const z of c.bins) if (z.n) {
+      const rr = Math.max(3, Math.min(11, Math.sqrt(z.n)));
+      g += `<circle cx="${x(z.pred)}" cy="${y(Math.max(.5, z.actual))}" r="${rr}" fill="${b.color}" fill-opacity=".85"><title>Said ${(z.lo*100).toFixed(0)}–${(z.hi*100).toFixed(0)}% (avg ${(z.pred*100).toFixed(1)}%): won ${(z.actual*100).toFixed(1)}% of ${z.n}</title></circle>`;
+    }
+  } else g += `<text x="${W/2}" y="${H/2}" text-anchor="middle">no data yet</text>`;
+  const s = calSummary(c);
+  return `<figure><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><strong style="color:${b.color}">${esc(b.name)}</strong><span class="small">${S[b.id].calibOn ? "Calibration ON" : "OFF"}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(b.name)} calibration: predicted win chance against real win rate">${g}</svg>
+    <figcaption class="small">${s ? `${c.points} points from ${c.windows} windows. Said ${(s.pred*100).toFixed(1)}%, won ${(s.won*100).toFixed(1)}%.` : "Needs past windows in this bot's log."} x = model said, y = really won.</figcaption></figure>`;
+}
+function renderCal(){
+  const el = $("#calp"); if (MODE !== "app" || !live) { el.hidden = true; return; }
+  el.hidden = false; $("#calg").innerHTML = BOTS.map(calChart).join("");
+}
+$("#calRun").onclick = async () => {
+  const f = safeFolder(); if (!f) return; const btn = $("#calRun");
+  btn.disabled = true; btn.textContent = "Recalculating…";
+  try { await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} calibration.py`, {timeout: 600000}); toast("Calibration updated."); }
+  catch(e) { toast("Calibration failed: " + e.message); }
+  btn.disabled = false; btn.textContent = "Recalculate now"; refresh();
+};
 
 /* ---------- publisher strip (app only) ---------- */
 function renderPub(){
@@ -342,6 +408,13 @@ $("#recbar").addEventListener("click", async e => {
   if (a === "backtest") return runBacktest(btn);
   act("recorder", a);
 });
+async function toggleCalib(id){
+  const f = safeFolder(); if (!f) return; const r = S[id], on = !r.calibOn;
+  try { await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} calibration.py ${on ? "on" : "off"} ${id}`, {timeout: 30000});
+    r.calibOn = on; render();
+    toast(on ? `${BOTS.find(b => b.id === id).name}: calibration ON. The bot uses the measured win chance within a minute${r.calib?.ready ? "" : " (after it has 200 points)"}.` : `${BOTS.find(b => b.id === id).name}: calibration OFF. The bot uses the raw model.`);
+  } catch(e) { toast("Could not change calibration: " + e.message); }
+}
 async function runBacktest(btn){
   const f = safeFolder(); if (!f) return;
   openTerm("recorder"); clearInterval(termTimer); termText = "";
@@ -435,6 +508,7 @@ setInterval(clock, 1000); setInterval(() => { if (Object.values(LIVE).some(L => 
 $("#cards").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
   const id = btn.closest(".card").dataset.id;
+  if (btn.dataset.act === "calib") { toggleCalib(id); return; }
   if (btn.dataset.act === "log") { openTerm(termBot === id && !$("#term").hidden ? null : id); return; }
   if (btn.dataset.act === "trades") { filter = filter === id ? null : id; render(); if (filter) $("#tTitle").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); return; }
   act(id, btn.dataset.act);
@@ -523,6 +597,8 @@ async function refresh(){
       if (b.id === "lockin") { const w = await readText(dir + "windows.csv"); if (w) { const L = w.trim().split(/\r?\n/), i = L[0].split(",").indexOf("agree"); r.data.windows = {n: L.length-1, agree: L.slice(1).filter(x => x.split(",")[i] === "True").length}; } }
       try { r.last = (await D.fs.stat(dir + "decisions.csv")).mtimeMs; } catch(e) { r.last = null; }
       try { r.paused = await D.fs.exists(folder() + "\\" + b.stop); } catch(e) { r.paused = false; }
+      { const t = await readText(dir + "calibration.json"); try { r.calib = t ? JSON.parse(t) : null; } catch(e) {} }
+      try { r.calibOn = await D.fs.exists(dir + "calibration_on"); } catch(e) { r.calibOn = false; }
       if (procs) { r.procs = procs.filter(p => b.re.test(p.CommandLine || "")); r.status = r.procs.length ? (r.paused ? "paused" : "running") : "stopped"; }
     }
     { const r = S.recorder, t = await readText("~/.kalshi_tape/status.json"); try { r.data = t ? JSON.parse(t) : null; } catch(e) {}
