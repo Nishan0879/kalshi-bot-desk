@@ -393,7 +393,7 @@ async function recalc(btn){
   const f = safeFolder(); if (!f) return;
   if (btn) { btn.disabled = true; btn.classList.add("spin"); }
   toast("Recalculating calibration… the first run can take about a minute.");
-  try { await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} calibration.py`, {timeout: 600000}); toast("Calibration updated."); }
+  try { await py1("calibration.py", 600000); toast("Calibration updated."); }
   catch(e) { toast("Calibration failed: " + e.message); }
   refresh();
 }
@@ -430,7 +430,7 @@ $("#recbar").addEventListener("click", async e => {
 });
 async function toggleCalib(id){
   const f = safeFolder(); if (!f) return; const r = S[id], on = !r.calibOn;
-  try { await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} calibration.py ${on ? "on" : "off"} ${id}`, {timeout: 30000});
+  try { await py1(`calibration.py ${on ? "on" : "off"} ${id}`);
     r.calibOn = on; render();
     toast(on ? `${BOTS.find(b => b.id === id).name}: calibration ON. The bot uses the measured win chance within a minute${r.calib?.ready ? "" : " (after it has 200 points)"}.` : `${BOTS.find(b => b.id === id).name}: calibration OFF. The bot uses the raw model.`);
   } catch(e) { toast("Could not change calibration: " + e.message); render(); }
@@ -441,7 +441,7 @@ async function runBacktest(btn){
   btn.disabled = true; $("#termNote").textContent = "Backtest running… this can take a few minutes";
   $("#termOut").innerHTML = '<span class="t">Replaying the tape through all 4 bots…</span>';
   try {
-    const r = await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} backtest.py`, {timeout: 1800000});
+    const r = await py1("backtest.py", 1800000, {check: false});
     $("#termOut").innerHTML = esc((r.stdout || "") + (r.stderr || "")) || "No output.";
     $("#termNote").textContent = "Backtest result · saved to .kalshi_tape\\backtest.csv";
   } catch(e) { $("#termNote").textContent = "Backtest failed: " + e.message; }
@@ -465,12 +465,14 @@ function renderAuto(){
         <button data-auto="${al.enabled ? "aloff" : "alon"}">${al.enabled ? "Pause" : "Resume"}</button><button data-auto="test">Send test</button>`
         : `<button class="go" data-auto="tgsetup">Set up Telegram</button>`}</div>`;
 }
-async function py1(cmd, ms = 30000){ const f = safeFolder(); if (!f) throw new Error("bot folder");
-  return D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} ${cmd}`, {timeout: ms}); }
+async function py1(cmd, ms = 30000, {check = true} = {}){ const f = safeFolder(); if (!f) throw new Error("Check the bot folder in Settings.");
+  const r = await D.childProcess.exec(`${py()} ${cmd}`, {cwd: f, timeout: ms});   // runs inside the bot folder
+  if (check && r.code !== 0) { const e = new Error(((r.stderr || r.stdout || "").trim().split(/\r?\n/).pop()) || `exit code ${r.code}`); e.result = r; throw e; }
+  return r; }
 $("#autobar").addEventListener("click", async e => {
   const btn = e.target.closest("button[data-auto]"); if (!btn) return; const a = btn.dataset.auto; btn.disabled = true;
   try {
-    if (a === "install") { const r = await py1("supervisor.py install", 60000);
+    if (a === "install") { const r = await py1("supervisor.py install", 60000, {check: false});
       const out = ((r.stdout || "") + (r.stderr || "")).trim();
       if (r.code !== 0 || /WARNING|Error|Traceback/.test(out)) { openTerm("autostart"); clearInterval(termTimer);
         $("#termOut").textContent = out || "No output."; $("#termNote").textContent = "Auto-start could not start · send this to Claude"; toast("Auto-start did not start. The details are in the panel."); }
@@ -637,7 +639,7 @@ $("#termClose").onclick = () => openTerm(null);
 $("#termStatus").onclick = async () => {
   const b = TERMS.find(x => x.id === termBot), f = safeFolder(); if (!b || !f) return;
   $("#termStatus").disabled = true; $("#termNote").textContent = "Running status…";
-  try { const r = await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} ${b.script} status`, {timeout: 30000});
+  try { const r = await py1(`${b.script} status`, 30000, {check: false});
     clearInterval(termTimer); termText = "";
     $("#termOut").innerHTML = esc((r.stdout || "") + (r.stderr || "")) || "No output.";
     $("#termNote").textContent = "Status snapshot · click the bot's tab to go back to the live log";
@@ -685,7 +687,7 @@ function safeFolder(){ const f = folder();
   if (!f || /["&|<>^]/.test(f)) { toast("Check the bot folder in Settings."); return null; }
   if (!/^[\w.\- ]+$/.test(py())) { toast("Check the Python command in Settings."); return null; } return f; }
 async function wantSet(b, on){ const f = safeFolder(); if (!f) return;
-  await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} supervisor.py want ${b.id} ${on ? "on" : "off"}`, {timeout: 20000}).catch(() => {}); }
+  await py1(`supervisor.py want ${b.id} ${on ? "on" : "off"}`, 20000).catch(() => {}); }
 async function start(b){ const f = safeFolder(); if (!f) return;
   await wantSet(b, true);
   if (!(await D.fs.exists(f + "\\" + b.script).catch(() => false))) { toast(`${b.script} is not in ${f}. Check the bot folder in Settings.`); return; }
@@ -703,7 +705,7 @@ async function act(id, a){
     if (a === "start") await start(b);
     if (a === "stop") await stop(b);
     if (a === "restart") { await stop(b); await new Promise(r => setTimeout(r, 1500)); await start(b); toast(`${b.name} restarted with the latest code.`); }
-    if (a === "resume") { const f = safeFolder(); if (f) { await D.childProcess.exec(`cd /d "${f}" && ${py()} ${b.script} go`); toast(`${b.name} can trade again.`); } }
+    if (a === "resume") { const f = safeFolder(); if (f) { await py1(`${b.script} go`); toast(`${b.name} can trade again.`); } }
   } catch(e) { toast(`${b.name}: ${e.message}`); }
   setTimeout(refresh, 2500);
 }
