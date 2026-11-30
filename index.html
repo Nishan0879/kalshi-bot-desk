@@ -186,7 +186,7 @@ tr.new td{animation:nr 3s}
       <blockquote><p class="hd">Fall seven times,</p><p class="hd" style="color:var(--red)">stand up eight.</p></blockquote>
       <p class="tag">BOT DESK &nbsp;|&nbsp; KALSHI BTC 15-MIN &nbsp;|&nbsp; PAPER</p>
     </div>
-    <div class="hs"><span class="small">Next close in</span><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><span class="small" id="upd">Loading…</span></div>
+    <div class="hs"><span class="small">Next close in</span><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><span class="small" id="upd">Loading…</span><button class="ico" id="refreshBtn" title="Refresh now" aria-label="Refresh now">↻</button></div>
   </section>
   <div class="notice" id="notice" hidden><span id="noticeText"></span><button id="noticeBtn" class="go" hidden></button></div>
   <div class="row">
@@ -789,6 +789,11 @@ async function bootApp(){
       if ((await D.permissions.state("full-access")) === "granted") goLive(); else toast("Access was not allowed, so the app stays in preview."); } catch(e) { toast(e.message); }
   });
 }
+$("#refreshBtn").onclick = async () => {
+  const b = $("#refreshBtn"); if (b.classList.contains("spin")) return; b.classList.add("spin");
+  try { if (MODE === "app") { if (live) { await refresh(); await pollLive(); } else toast("Not connected to the bots yet."); } else await loadPublic(); }
+  finally { setTimeout(() => b.classList.remove("spin"), 400); }
+};
 if (MODE === "app") bootApp(); else { render(); loadPublic(); setInterval(loadPublic, 60000); setInterval(tickPublic, 30000); }
 }
 </script>
