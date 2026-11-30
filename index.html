@@ -86,6 +86,17 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .card.hot .win{color:var(--ink)}
 .card.hot .win::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:6px;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.25}}
+.live{border:1px solid var(--c);border-radius:10px;padding:12px 14px;background:#0a0a0b;box-shadow:0 0 24px -10px var(--c);display:flex;flex-direction:column;gap:8px}
+.live[hidden]{display:none}
+.lv-h>span:last-child{white-space:nowrap}
+.lv-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;letter-spacing:.06em;font-weight:700}
+.lv-h .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:7px;animation:blink 1s infinite}
+.lv-big{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.lv-big b{font:800 28px "JetBrains Mono",monospace}
+.lv-row{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.lv-bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.lv-bar i{display:block;height:100%;background:var(--c);transition:width .6s}
+.lv-ok{color:#fff}.lv-no{color:var(--neg)}
 .flash-up{animation:fu 1.2s}
 .flash-dn{animation:fd 1.2s}
 @keyframes fu{0%{color:#fff;text-shadow:0 0 14px #fff}100%{text-shadow:none}}
@@ -95,7 +106,7 @@ tr.new td{animation:nr 3s}
 .intro{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.4s ease-out forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
 #cd{font-size:22px;font-weight:800;color:#fff}
-@media(prefers-reduced-motion:reduce){.card.hot .win::before,.flash-up,.flash-dn,tr.new td,.intro{animation:none;stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.card.hot .win::before,.lv-h .dot,.flash-up,.flash-dn,tr.new td,.intro{animation:none;stroke-dashoffset:0}}
 @media(max-width:600px){.hero{padding:24px 18px 18px;min-height:220px}.hs{align-items:flex-start}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.set{grid-template-columns:minmax(0,1fr)}.top .hd{font-size:44px}}
 </style>
 </head>
@@ -258,6 +269,7 @@ function render(){
         <div><dt>Avg loss</dt><dd class="num">${s.losses?"−$"+s.avgL.toFixed(2):"–"}</dd></div>
         <div><dt>Break-even win rate</dt><dd class="num">${s.be===null?"–":(s.be*100).toFixed(0)+"%"}</dd></div>
       </dl>
+      <div class="live" data-id="${b.id}" hidden></div>
       <p class="win" data-id="${b.id}"></p>
       <div><div class="prog"><span>To ${GOAL} trades</span><span class="num">${s.done.length} / ${GOAL}</span></div><div class="bar"><i style="width:${pr}%;background:${b.color}"></i></div></div>
       <p class="small" style="margin:0">${live ? (ago===null ? "Not started yet." : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} ago.`) : (MODE==="app" ? "Install the app to see live status." : "")}</p>
@@ -268,6 +280,7 @@ function render(){
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
   $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades"; $("#tAll").hidden = !fb;
+  paintLive();
   if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
   else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
@@ -278,6 +291,44 @@ function render(){
   liven(st, tot);
 }
 
+/* ---------- live trade box in each card ---------- */
+const LIVE = {};
+const usd = v => "$" + Number(v).toLocaleString([], {maximumFractionDigits: 0});
+function liveHTML(L){
+  const now = Date.now() / 1000, left = Math.max(0, L.secs_left - (now - L.ts));
+  const mm = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`, side = String(L.side).toUpperCase();
+  if (L.phase === "pending") return `<div class="lv-h"><span><span class="dot"></span>ORDER WAITING</span><span class="num">${mm} to close</span></div>
+    <div class="lv-row"><span>Buy ${esc(side)} × ${esc(L.count)} @ ${Number(L.limit).toFixed(2)}</span><span class="mu">${L.mode === "maker" ? "resting order" : "taker"}</span></div>
+    ${L.spot && L.strike ? `<div class="lv-row"><span class="mu">BTC ${usd(L.spot)}</span><span class="mu">target ${usd(L.strike)}</span></div>` : ""}`;
+  const head = L.phase === "settling" ? "WAITING FOR RESULT" : "IN TRADE";
+  const big = L.phase === "settling" ? `<span class="small">Window closed. Kalshi pays in a few minutes.</span>`
+    : L.unreal !== undefined ? `<span class="small">If sold now</span><b class="${L.unreal >= 0 ? "up" : "dn"}">${money(L.unreal)}</b>`
+    : `<span class="small">Waiting for a Kalshi quote…</span>`;
+  const dist = L.dist !== undefined ? `<span class="${L.winning ? "lv-ok" : "lv-no"}">${L.dist >= 0 ? "+" : "−"}$${Math.abs(L.dist).toFixed(0)} · ${L.winning ? "winning ✓" : "losing ✗"}</span>` : "";
+  const pw = L.p_win !== undefined ? Math.round(L.p_win * 100) : null;
+  return `<div class="lv-h"><span><span class="dot"></span>${head} · ${esc(side)} × ${esc(L.count)} @ ${Number(L.entry).toFixed(2)}</span><span class="num">${L.phase === "settling" ? "closed" : mm + " left"}</span></div>
+    <div class="lv-big">${big}</div>
+    ${L.spot && L.strike ? `<div class="lv-row num"><span>BTC ${usd(L.spot)} <span class="mu">vs target</span> ${usd(L.strike)}</span></div><div class="lv-row num" style="margin-top:-6px">${dist}</div>` : ""}
+    ${pw !== null ? `<div class="lv-row"><span class="mu">Win chance (model)</span><span class="num">${pw}%</span></div><div class="lv-bar"><i style="width:${pw}%"></i></div>` : ""}
+    ${L.bid || L.stop_spot || L.held ? `<div class="lv-row num mu"><span>${L.bid ? "Kalshi bid " + Number(L.bid).toFixed(2) : ""}</span><span>${L.stop_spot ? "Stop BTC " + usd(L.stop_spot) : L.held ? "Holding to the end" : ""}</span></div>` : ""}
+    <div class="lv-row num"><span class="mu">If it wins</span><span class="up">${money(L.max_win)}</span></div><div class="lv-row num" style="margin-top:-6px"><span class="mu">If it loses</span><span class="dn">${money(L.max_loss)}</span></div>`;
+}
+function paintLive(){
+  for (const b of BOTS) {
+    const el = document.querySelector(`.live[data-id="${b.id}"]`); if (!el) continue;
+    const L = LIVE[b.id], on = L && L.active && Date.now() / 1000 - L.ts < 15 && S[b.id].status !== "stopped";
+    el.hidden = !on; if (on) el.innerHTML = liveHTML(L);
+    document.querySelector(`.win[data-id="${b.id}"]`)?.toggleAttribute("hidden", !!on);
+  }
+}
+async function pollLive(){
+  if (!D?.fs) return;
+  for (const b of BOTS) {
+    const t = S[b.id].procs.length ? await readText(`~/${b.data}/live.json`) : null;
+    try { LIVE[b.id] = t ? JSON.parse(t) : null; } catch(e) {}
+  }
+  paintLive();
+}
 function tween(el, from, to, fmt){
   if (matchMedia("(prefers-reduced-motion: reduce)").matches || from === to) { el.textContent = fmt(to); return; }
   const t0 = performance.now(), dur = 700;
@@ -310,7 +361,7 @@ function clock(){
     p.textContent = hot ? `Trading window open · ${mmss(left - lo)} left` : `Next trading window in ${mmss(left > hi ? left - hi : left + 900 - hi)}`;
   }
 }
-setInterval(clock, 1000);
+setInterval(clock, 1000); setInterval(() => { if (Object.values(LIVE).some(L => L?.active)) paintLive(); }, 1000);
 
 $("#cards").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
@@ -394,7 +445,7 @@ async function goLive(){
   $("#sFolder").value = store.get("botdesk.folder", home ? home + "\\OneDrive\\Desktop\\kalshi15bot" : "");
   $("#sPy").value = store.get("botdesk.py", "python");
   $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); toast("Settings saved."); refresh(); };
-  await refresh(); setInterval(refresh, 10000);
+  await refresh(); setInterval(refresh, 10000); setInterval(pollLive, 2000); pollLive();
 }
 async function bootApp(){
   BOTS.forEach(b => S[b.id].data = SNAP[b.id]); $("#upd").textContent = "Preview"; render();
