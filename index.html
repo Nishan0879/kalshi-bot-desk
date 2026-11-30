@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalshi Bot Desk</title>
+<meta name="description" content="Live paper-trading results of three Kalshi BTC 15-minute bots.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a trading desk control panel, dense and calm
+   IDEA a weather-desk board: each bot is a station, its P&L a track over time
+   PICTURE one wide chart of each bot's running P&L since it started, step lines on a shared clock
+   COLOUR navy #0b1433 ground in both themes; Lock-In #f7e463, Momentum #e8452c, Late Value #7d8cff; #4fc1c6 marks "running"
+   TYPE Red Hat Display 800 for figures and titles + Red Hat Text
+   LAYOUT finding and totals across the top, chart full width, three bot cards in a row, trades table; phone stacks all */
+:root{color-scheme:dark;--bg:#0b1433;--panel:#121d45;--line:#26346b;--ink:#eef1ff;--mute:#a3acd6;--run:#4fc1c6;--bad:#e8452c;--warn:#f7e463}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(30px,4vw,46px)/1.05 "Red Hat Display",sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+h2{font:800 22px/1.2 "Red Hat Display",sans-serif;margin:0}
+.lede{color:var(--mute);margin:0;max-width:70ch}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.figs div{background:var(--panel);padding:12px 14px}
+.figs b{display:block;font:800 clamp(22px,2.6vw,30px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
+.figs span{color:var(--mute);font-size:13px}
+.notice{margin-top:16px;padding:12px 14px;border:1px solid var(--warn);border-radius:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.notice[hidden]{display:none}
+.fig{position:relative;height:clamp(260px,34vw,380px);margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px "Red Hat Text",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.ch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sw{width:14px;height:14px;border-radius:3px;flex:none}
+.pill{margin-left:auto;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.pill.run{border-color:var(--run);color:var(--run)}
+.pill.run::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run);margin-right:6px;animation:pulse 1.6s infinite}
+.pill.stop{border-color:var(--bad);color:var(--bad)}
+.pill.pause{border-color:var(--warn);color:var(--warn)}
+@keyframes pulse{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.pill.run::before{animation:none}}
+.blurb{color:var(--mute);font-size:14px;margin:-8px 0 0}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big b{font:800 36px/1 "Red Hat Display",sans-serif;white-space:nowrap}
+.up{color:var(--run)}.dn{color:var(--bad)}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin:0}
+.kv dt{color:var(--mute);font-size:13px}
+.kv dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px}
+.prog{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+button{font:700 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:#1a2758;color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){border-color:var(--mute)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--run);outline-offset:2px}
+button.go{background:var(--run);border-color:var(--run);color:#06222a}
+button:disabled{opacity:.4;cursor:default}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mute);font-weight:500;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.toast{min-height:24px;color:var(--warn);font-size:14px;margin-top:10px}
+details{margin-top:18px;color:var(--mute)}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.set{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;gap:10px;align-items:end}
+label{font-size:13px;display:block}
+input{width:100%;font:16px "Red Hat Text",sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.small{font-size:13px;color:var(--mute)}
+@media(max-width:900px){.cards{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.set{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1 id="title">Kalshi bot desk</h1>
+      <p class="lede" id="finding">Loading the bots…</p>
+    </div>
+    <div class="figs">
+      <div><b id="fTotal">–</b><span>Total P&amp;L, all bots</span></div>
+      <div><b id="fTrades">–</b><span>Trades closed</span></div>
+      <div><b id="fRun">–</b><span>Bots running</span></div>
+    </div>
+  </div>
+  <div class="notice" id="notice" hidden><span id="noticeText"></span><button id="noticeBtn" class="go" hidden></button></div>
+  <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Running profit and loss of each bot over time"></svg></div>
+  <p class="small" id="upd" role="status" style="margin:10px 0 0">Loading…</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="ch"><h2 id="tTitle">Latest trades</h2><button id="tAll" hidden>Show all bots</button></div>
+  <p class="small" id="tNote">Newest first, all bots. Paper trades only.</p>
+  <div class="scroll"><table id="trades"><thead><tr><th>Time</th><th>Bot</th><th>Market</th><th>Side</th><th class="n">Size</th><th>Result</th><th class="n">P&amp;L</th></tr></thead><tbody></tbody></table></div>
+  <p class="small" style="margin-top:24px">Paper trading only: the bots record pretend trades against real Kalshi prices. No real money is used. This page is not financial advice.</p>
+</div></section>
+
+<script type="module">
+{
+const BOTS = [
+  {id:"lockin", name:"Lock-In", script:"bot.py", data:".kalshi_lockin", stop:"STOP", color:"#f7e463", re:/(^|[\\\/\s"'])bot\.py\b/i, blurb:"Final 55 seconds · buys the near-certain side"},
+  {id:"momentum", name:"Momentum", script:"momentum_bot.py", data:".kalshi_momentum", stop:"STOP_MOMENTUM", color:"#e8452c", re:/momentum_bot\.py/i, blurb:"11 to 5 minutes left · follows the trend"},
+  {id:"value", name:"Late Value", script:"value_bot.py", data:".kalshi_value", stop:"STOP_VALUE", color:"#7d8cff", re:/value_bot\.py/i, blurb:"5 to 1 minutes left · buys the mispriced side"}
+];
+const GOAL = 300;
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
+const store = {get(k,d){try{return localStorage.getItem(k) ?? d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+let D = null, live = false, home = "", busy = false, filter = null;
+const S = {};
+BOTS.forEach(b => S[b.id] = {data:null, procs:[], paused:false, last:null, status:"unknown"});
+
+function toast(t){ $("#toast").textContent = t; }
+function notice(text, btnText, fn){
+  $("#notice").hidden = !text; $("#noticeText").textContent = text || "";
+  const b = $("#noticeBtn"); b.hidden = !btnText; b.textContent = btnText || ""; b.onclick = fn || null;
+}
+
+function stats(d){
+  const tr = (d && d.trades) || [];
+  const done = tr.filter(t => t.pnl !== null && t.pnl !== undefined);
+  const wins = done.filter(t => t.pnl > 0), losses = done.filter(t => t.pnl <= 0);
+  const pnl = done.reduce((a,t) => a + t.pnl, 0);
+  const avgW = wins.length ? wins.reduce((a,t)=>a+t.pnl,0)/wins.length : 0;
+  const avgL = losses.length ? -losses.reduce((a,t)=>a+t.pnl,0)/losses.length : 0;
+  const be = avgW && avgL ? avgL/(avgW+avgL) : null;
+  const start = (d && d.start) || 100;
+  return {tr, done, wins:wins.length, losses:losses.length, open:tr.length-done.length, pnl, pct:pnl/start*100,
+          bank: (d && typeof d.bankroll === "number") ? d.bankroll : start + pnl, avgW, avgL, be, wr: done.length ? wins.length/done.length : null};
+}
+
+function curve(d){
+  const pts = []; let v = 0;
+  for (const t of (d?.trades || [])) {
+    if (t.pnl === null || t.pnl === undefined) continue;
+    const x = Date.parse(t.ts); if (!pts.length) pts.push({x, v:0});
+    v += t.pnl; pts.push({x, v});
+  }
+  return pts;
+}
+
+function ticks(a, b, n){
+  const span = (b - a) || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const st = [1,2,2.5,5,10].map(x => x*mag).find(x => x >= raw);
+  const out = []; for (let v = Math.ceil(a/st)*st; v <= b + 1e-9; v += st) out.push(+v.toFixed(6));
+  return out;
+}
+
+const chart = $("#chart");
+function draw(){
+  const W = chart.clientWidth, H = chart.clientHeight; if (!W || !H) return;
+  const ser = BOTS.map(b => ({b, p: curve(S[b.id].data)})).filter(s => s.p.length);
+  if (!ser.length){ chart.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle">No closed trades yet</text>`; return; }
+  const now = live ? Date.now() : Math.max(...ser.flatMap(s => s.p.map(q => q.x)));
+  const xs = ser.flatMap(s => s.p.map(q => q.x)), vs = ser.flatMap(s => s.p.map(q => q.v));
+  const x0 = Math.min(...xs), x1 = Math.max(now, x0 + 3600e3);
+  let v0 = Math.min(0, ...vs), v1 = Math.max(0, ...vs); const pad = (v1 - v0) * .08 || 1; v0 -= pad; v1 += pad;
+  const narrow = W < 520, m = {l:54, r: narrow ? 74 : 150, t:18, b:30};
+  const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
+  const Y = v => m.t + (v1 - v) / (v1 - v0) * (H - m.t - m.b);
+  let g = "";
+  for (const v of ticks(v0, v1, narrow ? 3 : 5)) g += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#26346b" ${v===0?'stroke-width="2" stroke="#3b4fd8"':''}/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v<0?"−":""}$${Math.abs(v)}</text>`;
+  const hrs = (x1 - x0) / 3600e3, step = hrs > 72 ? 24 : hrs > 30 ? 12 : hrs > 12 ? (narrow?6:3) : (narrow?2:1);
+  const first = new Date(x0); first.setMinutes(0,0,0);
+  for (let t = first.getTime() + 3600e3; t < x1; t += 3600e3) {
+    const d = new Date(t); if ((d.getHours() % step) !== 0) continue;
+    const lab = step >= 12 ? d.toLocaleDateString([], {month:"short", day:"numeric"}) + (step === 12 ? " " + d.toLocaleTimeString([], {hour:"numeric"}) : "") : d.toLocaleTimeString([], {hour:"numeric"});
+    g += `<text x="${X(t)}" y="${H-8}" text-anchor="middle">${esc(lab)}</text>`;
+  }
+  const ends = [];
+  for (const s of ser) {
+    let d = `M${X(s.p[0].x)},${Y(0)}`;
+    s.p.forEach((q,i) => { if (i) d += `H${X(q.x)}V${Y(q.v)}`; });
+    const last = s.p[s.p.length-1]; d += `H${X(now)}`;
+    g += `<path d="${d}" fill="none" stroke="${s.b.color}" stroke-width="${s.b.id==="lockin"?3:2.2}" stroke-linejoin="round"/>`;
+    ends.push({y: Y(last.v), b: s.b, v: last.v});
+  }
+  ends.sort((a,b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i-1].y < 18) ends[i].y = ends[i-1].y + 18;
+  for (const e of ends) g += `<text x="${W-m.r+8}" y="${e.y+4}" style="fill:${e.b.color};font-weight:700">${esc(narrow ? money(e.v) : e.b.name + " " + money(e.v))}</text>`;
+  chart.innerHTML = g;
+}
+const ro = new ResizeObserver(draw); ro.observe(chart);
+
+function render(){
+  const st = BOTS.map(b => ({b, s: stats(S[b.id].data)}));
+  const tot = st.reduce((a,x) => a + x.s.pnl, 0), n = st.reduce((a,x) => a + x.s.done.length, 0);
+  $("#fTotal").textContent = money(tot); $("#fTotal").className = tot >= 0 ? "up" : "dn";
+  $("#fTrades").textContent = n;
+  $("#fRun").textContent = live ? `${BOTS.filter(b => S[b.id].status === "running" || S[b.id].status === "paused").length} of 3` : "–";
+  const ranked = st.filter(x => x.s.done.length).sort((a,b) => b.s.pnl - a.s.pnl);
+  if (ranked.length) {
+    const lead = ranked[0], worst = ranked[ranked.length-1];
+    let f = `${lead.b.name} leads with ${money(lead.s.pnl)} over ${lead.s.done.length} trades` + (lead.s.losses ? `, ${lead.s.losses} lost.` : ", no losses yet.");
+    if (worst !== lead) f += ` ${worst.b.name} is at ${money(worst.s.pnl)}.`;
+    $("#title").textContent = `${lead.b.name} is ahead`;
+    $("#finding").textContent = f + " Each bot needs 300 trades before the numbers mean much.";
+  }
+  $("#cards").innerHTML = st.map(({b, s}) => {
+    const r = S[b.id];
+    const pill = !live ? `<span class="pill">No data</span>` : r.status === "running" ? `<span class="pill run">Running</span>` : r.status === "paused" ? `<span class="pill pause">Paused</span>` : `<span class="pill stop">Stopped</span>`;
+    const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null;
+    const pr = Math.min(100, s.done.length / GOAL * 100);
+    return `<article class="card" data-id="${b.id}">
+      <div class="ch"><span class="sw" style="background:${b.color}"></span><h2>${esc(b.name)}</h2>${pill}</div>
+      <p class="blurb">${esc(b.blurb)}</p>
+      <div class="big" title="Cash after open trades"><b>$${s.bank.toFixed(2)}</b><span class="${s.pnl>=0?"up":"dn"}">${money(s.pnl)} · ${s.pct>=0?"+":"−"}${Math.abs(s.pct).toFixed(1)}%</span></div>
+      <dl class="kv">
+        <div><dt>Closed / open</dt><dd>${s.done.length} / ${s.open}</dd></div>
+        <div><dt>Win rate</dt><dd>${s.wr===null?"–":(s.wr*100).toFixed(1)+"%"}</dd></div>
+        <div><dt>Losses</dt><dd>${s.losses}</dd></div>
+        <div><dt>Avg win</dt><dd>${s.wins?"$"+s.avgW.toFixed(2):"–"}</dd></div>
+        <div><dt>Avg loss</dt><dd>${s.losses?"−$"+s.avgL.toFixed(2):"–"}</dd></div>
+        <div><dt>Break-even win rate</dt><dd>${s.be===null?"–":(s.be*100).toFixed(0)+"%"}</dd></div>
+      </dl>
+      ${b.id==="lockin" && S.lockin.data?.windows ? `<p class="small" style="margin:0">Price check: matched Kalshi in ${S.lockin.data.windows.agree} of ${S.lockin.data.windows.n} windows.</p>` : ""}
+      <div><div class="prog"><span>Progress to ${GOAL} trades</span><span>${s.done.length} / ${GOAL}</span></div><div class="bar"><i style="width:${pr}%;background:${b.color}"></i></div></div>
+      <p class="small" style="margin:0">${live ? (ago===null ? "Not started yet." : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} before the update.`) : ""}</p>
+      <div class="btns">
+        <button data-act="trades" aria-pressed="${filter===b.id}" ${filter===b.id?'style="border-color:'+b.color+'"':""}>Trades (${s.tr.length})</button>
+      </div>
+    </article>`;
+  }).join("");
+  const fb = BOTS.find(b => b.id === filter);
+  let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
+  if (!fb) rows = rows.slice(0, 25);
+  $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades";
+  $("#tAll").hidden = !fb;
+  if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
+  else $("#tNote").textContent = "Newest first, all bots, last 25. Paper trades only.";
+  $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
+    const open = t.pnl === null || t.pnl === undefined;
+    const res = open ? "Open" : t.result === "sold" ? "Sold" : t.pnl > 0 ? "Won" : "Lost";
+    const d = new Date(t.ts);
+    return `<tr><td>${esc(d.toLocaleDateString([], {month:"short", day:"numeric"}) + " " + d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}</td>
+      <td><span class="sw" style="display:inline-block;vertical-align:-2px;margin-right:6px;background:${b.color}"></span>${esc(b.name)}</td>
+      <td>${esc(String(t.ticker).slice(-12))}</td><td>${esc(String(t.side).toUpperCase())}</td>
+      <td class="n">${esc(t.count)} @ ${esc(Number(t.price).toFixed(2))}</td><td>${res}</td>
+      <td class="n ${open?"":t.pnl>0?"up":"dn"}">${open ? "–" : esc(money(t.pnl))}</td></tr>`;
+  }).join("") : `<tr><td colspan="7">No trades yet.</td></tr>`;
+  draw();
+}
+
+
+const DATA_URL = "https://raw.githubusercontent.com/Nishan0879/kalshi-bot-desk/data/data.json";
+$("#cards").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-act]"); if (!btn) return;
+  const id = btn.closest(".card").dataset.id;
+  if (btn.dataset.act === "trades") { filter = filter === id ? null : id; render(); if (filter) $("#tTitle").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }
+});
+$("#tAll").onclick = () => { filter = null; render(); };
+
+let updated = null;
+async function load(){
+  try {
+    const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache: "no-store"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    updated = Date.parse(j.updated_at);
+    for (const b of BOTS) {
+      const d = j.bots?.[b.id] || {trades: [], start: 100};
+      S[b.id].data = d;
+      S[b.id].status = d.status || "stopped";
+      S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null;
+      S[b.id].procs = d.status === "running" || d.status === "paused" ? [1] : [];
+    }
+    live = true;
+    tick();
+  } catch(e) {
+    if (!updated) notice("Could not load the bot data yet. The page tries again every minute.");
+  }
+}
+function tick(){
+  if (!updated) return;
+  const mins = Math.round((Date.now() - updated) / 60000);
+  const when = new Date(updated).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
+  notice(mins > 20 ? `Last update ${when} (${mins} min ago). The bots' computer may be off, so this data may be old.` : "");
+  $("#upd").textContent = `Updated ${when} · refreshes every 5 minutes`;
+  render();
+}
+load(); setInterval(load, 60000); setInterval(tick, 30000);
+}
+</script>
+</body>
+</html>
