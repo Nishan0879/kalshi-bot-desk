@@ -223,7 +223,9 @@ const BOTS = [
 ];
 const PUB = {id:"publish", name:"Publisher", script:"publish.py", data:".kalshi_publish", stop:"", color:"#e1121b", re:/publish\.py/i};
 const REC = {id:"recorder", name:"Recorder", script:"recorder.py", data:".kalshi_tape", stop:"", color:"#e1121b", re:/recorder\.py/i};
+const SUP = {id:"autostart", name:"Auto-start", script:"supervisor.py", data:".kalshi_desk", stop:"", color:"#e1121b", re:/supervisor\.py/i};
 const ALL = [...BOTS, PUB, REC];
+const TERMS = [...ALL, SUP];
 const GOAL = 300;
 const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600]};   // seconds before close each bot may trade
 const last = {}, seen = new Set(); let firstDraw = true;
@@ -468,7 +470,11 @@ async function py1(cmd, ms = 30000){ const f = safeFolder(); if (!f) throw new E
 $("#autobar").addEventListener("click", async e => {
   const btn = e.target.closest("button[data-auto]"); if (!btn) return; const a = btn.dataset.auto; btn.disabled = true;
   try {
-    if (a === "install") { const r = await py1("supervisor.py install"); toast((r.stdout || "").split("\n")[0] || "Auto-start is ON."); }
+    if (a === "install") { const r = await py1("supervisor.py install", 60000);
+      const out = ((r.stdout || "") + (r.stderr || "")).trim();
+      if (r.code !== 0 || /WARNING|Error|Traceback/.test(out)) { openTerm("autostart"); clearInterval(termTimer);
+        $("#termOut").textContent = out || "No output."; $("#termNote").textContent = "Auto-start could not start · send this to Claude"; toast("Auto-start did not start. The details are in the panel."); }
+      else toast(out.split("\n")[0] || "Auto-start is ON."); }
     if (a === "uninstall") { await py1("supervisor.py uninstall"); toast("Auto-start is OFF. The bots keep running now."); }
     if (a === "tgsetup") { const f = safeFolder(); if (f) { await D.childProcess.exec(`start "Telegram setup" /D "${f}" cmd /k ${py()} alerts.py setup`); toast("Follow the steps in the new Telegram setup window."); } }
     if (a === "test") { const r = await py1("alerts.py test"); toast((r.stdout || r.stderr || "").trim() || "Sent."); }
@@ -611,7 +617,7 @@ function paintTerm(text, note){
 }
 async function pollTerm(){
   if (!termBot || !D?.fs) return;
-  const b = ALL.find(x => x.id === termBot), t = await readText(`~/${b.data}/bot.log`);
+  const b = TERMS.find(x => x.id === termBot), t = await readText(`~/${b.data}/bot.log`);
   if (t !== null && t !== termText) { termText = t; paintTerm(t, "Live · updates every 2 s"); }
   else if (t === null) paintTerm("", "");
 }
@@ -619,8 +625,8 @@ function openTerm(id){
   termBot = id; termText = ""; clearInterval(termTimer);
   $("#term").hidden = !id;
   if (id) {
-    const b = ALL.find(x => x.id === id); $("#term").style.setProperty("--c", b.color);
-    $("#termTabs").innerHTML = ALL.map(x => `<button data-tb="${x.id}" aria-pressed="${x.id === id}" style="--c:${x.color}">${esc(x.name)}</button>`).join("");
+    const b = TERMS.find(x => x.id === id); $("#term").style.setProperty("--c", b.color);
+    $("#termTabs").innerHTML = TERMS.map(x => `<button data-tb="${x.id}" aria-pressed="${x.id === id}" style="--c:${x.color}">${esc(x.name)}</button>`).join("");
     $("#termOut").innerHTML = ""; pollTerm(); termTimer = setInterval(pollTerm, 2000);
     $("#term").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest"});
   }
@@ -629,7 +635,7 @@ function openTerm(id){
 $("#termTabs").addEventListener("click", e => { const t = e.target.closest("button[data-tb]"); if (t) openTerm(t.dataset.tb); });
 $("#termClose").onclick = () => openTerm(null);
 $("#termStatus").onclick = async () => {
-  const b = ALL.find(x => x.id === termBot), f = safeFolder(); if (!b || !f) return;
+  const b = TERMS.find(x => x.id === termBot), f = safeFolder(); if (!b || !f) return;
   $("#termStatus").disabled = true; $("#termNote").textContent = "Running status…";
   try { const r = await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} ${b.script} status`, {timeout: 30000});
     clearInterval(termTimer); termText = "";
