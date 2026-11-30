@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kalshi Bot Desk</title>
-<meta name="description" content="Live paper-trading results of four Kalshi BTC 15-minute bots.">
+<meta name="description" content="Live paper-trading results of five Kalshi BTC 15-minute bots.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@400;600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -47,7 +47,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .lbi{padding:10px 14px;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:0 12px;align-items:center}
 .lbi .av{grid-row:span 2}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
-@media(min-width:1100px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.card .ch .hd{font-size:26px}}
+@media(min-width:1100px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1500px){.cards{grid-template-columns:repeat(5,minmax(0,1fr))}.card .ch .hd{font-size:26px}}
 .card{padding:16px;display:flex;flex-direction:column;gap:12px;border-top-width:3px}
 .ch{display:flex;align-items:center;gap:12px}
 .nm{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
@@ -220,6 +220,8 @@ const BOTS = [
    visor: circ(24,27,5.2)+" "+circ(40,27,5.2)+" M29 26 h6 v2 h-6 Z", glint:"M21.5 25 l2 -1.5 M37.5 25 l2 -1.5", chest:"M32 48.5 L35.5 52 L32 55.5 L28.5 52 Z"}
   ,{id:"swing", name:"Breakout Swing", script:"swing_bot.py", data:".kalshi_swing", stop:"STOP_SWING", color:"#b06cff", re:/swing_bot\.py/i, blurb:"10–3 min left · stop at 50% retrace, exit when Kalshi catches up (3:1+)",
    visor: circ(32,27,6.5)+" M18 26 h7 v2 h-7 Z M39 26 h7 v2 h-7 Z", glint:"M29 24.5 l2 -1.5", chest:"M32 48 L33.8 51.6 L37.8 52.1 L34.9 54.9 L35.6 58.8 L32 56.9 L28.4 58.8 L29.1 54.9 L26.2 52.1 L30.2 51.6 Z"}
+  ,{id:"fade", name:"Fade the Spike", script:"fade_bot.py", data:".kalshi_fade", stop:"STOP_FADE", color:"#19c2a4", re:/fade_bot\.py/i, blurb:"12–4 min left · buys against a spike when Kalshi overreacts",
+   visor:"M15 30 L24 22 L32 28 L40 22 L49 30 L46 32 L40 27 L32 33 L24 27 L18 32 Z", glint:"M20 27 l3 -2.5", chest:"M26 54 Q32 46 38 54 M32 50 v6"}
 ];
 const PUB = {id:"publish", name:"Publisher", script:"publish.py", data:".kalshi_publish", stop:"", color:"#e1121b", re:/publish\.py/i};
 const REC = {id:"recorder", name:"Recorder", script:"recorder.py", data:".kalshi_tape", stop:"", color:"#e1121b", re:/recorder\.py/i};
@@ -227,7 +229,7 @@ const SUP = {id:"autostart", name:"Auto-start", script:"supervisor.py", data:".k
 const ALL = [...BOTS, PUB, REC];
 const TERMS = [...ALL, SUP];
 const GOAL = 300;
-const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600]};   // seconds before close each bot may trade
+const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600], fade:[240,720]};   // seconds before close each bot may trade
 const last = {}, seen = new Set(); let firstDraw = true;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -439,7 +441,7 @@ async function runBacktest(btn){
   const f = safeFolder(); if (!f) return;
   openTerm("recorder"); clearInterval(termTimer); termText = "";
   btn.disabled = true; $("#termNote").textContent = "Backtest running… this can take a few minutes";
-  $("#termOut").innerHTML = '<span class="t">Replaying the tape through all 4 bots…</span>';
+  $("#termOut").innerHTML = '<span class="t">Replaying the tape through all the bots…</span>';
   try {
     const r = await py1("backtest.py", 1800000, {check: false});
     $("#termOut").innerHTML = esc((r.stdout || "") + (r.stderr || "")) || "No output.";
@@ -453,7 +455,7 @@ function renderAuto(){
   const el = $("#autobar"); if (MODE !== "app" || !live) { el.hidden = true; return; }
   const sup = AUTO.sup, alive = sup && Date.now() / 1000 - sup.ts < 120, inst = sup ? sup.installed : false;
   const al = AUTO.al || {enabled: true, opens: true, closes: true, stops: true, problems: true};
-  const off = Object.entries(sup?.want || {}).filter(([, v]) => !v).map(([k]) => ALL.find(b => b.id === k)?.name || k);
+  const off = Object.entries(sup?.want || {}).filter(([k, v]) => !v && ALL.some(b => b.id === k)).map(([k]) => ALL.find(b => b.id === k).name);
   const box = (k, label) => `<label><input type="checkbox" data-al="${k}" ${al[k] ? "checked" : ""} ${!AUTO.tg || !al.enabled ? "disabled" : ""}> ${label}</label>`;
   el.hidden = false;
   el.innerHTML = `<div class="grp"><strong>Auto-start</strong>${alive ? `<span class="pill run num">● ON</span>` : `<span class="pill stop num">OFF</span>`}
@@ -721,11 +723,17 @@ function icon(){
 async function goLive(){
   live = true; notice("");
   try { home = await D.os.homedir(); } catch(e) {}
-  $("#sFolder").value = store.get("botdesk.folder", home ? home + "\\OneDrive\\Desktop\\kalshi15bot" : "");
+  $("#sFolder").value = store.get("botdesk.folder", home ? home + "\\IdeaProjects\\kalshi15bot" : "");
   $("#sPy").value = store.get("botdesk.py", "python");
   $("#sHide").checked = store.get("botdesk.hide", "0") === "1";
-  $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); store.set("botdesk.hide", hideWin() ? "1" : "0"); toast("Settings saved. The window choice applies the next time a bot starts."); refresh(); };
+  $("#sAuto").checked = store.get("botdesk.autostart", "1") === "1";
+  $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); store.set("botdesk.hide", hideWin() ? "1" : "0"); store.set("botdesk.autostart", $("#sAuto")?.checked ? "1" : "0"); toast("Settings saved. The window choice applies the next time a bot starts."); refresh(); };
   await refresh(); setInterval(refresh, 10000); setInterval(pollLive, 2000); pollLive();
+  if ($("#sAuto")?.checked) {                                    // start every bot that is not running
+    let n = 0;
+    for (const b of ALL) { if (S[b.id].status === "stopped") { try { await start(b); n++; } catch(e) { toast(`${b.name}: ${e.message}`); } } }
+    if (n) { toast(`Started ${n} program${n > 1 ? "s" : ""} that were not running.`); setTimeout(refresh, 3000); }
+  }
 }
 async function bootApp(){
   BOTS.forEach(b => S[b.id].data = SNAP[b.id]); $("#upd").textContent = "Preview"; render();
