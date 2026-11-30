@@ -193,7 +193,7 @@ tr.new td{animation:nr 3s}
       <blockquote><p class="hd">Fall seven times,</p><p class="hd" style="color:var(--red)">stand up eight.</p></blockquote>
       <p class="tag">BOT DESK &nbsp;|&nbsp; KALSHI BTC 15-MIN &nbsp;|&nbsp; PAPER</p>
     </div>
-    <div class="hs"><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><button id="refreshBtn" class="rbtn" title="Refresh now"><span class="ri" aria-hidden="true">↻</span><span id="upd">Loading…</span></button></div>
+    <div class="hs"><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><button id="sndBtn" class="rbtn" aria-label="Sound on or off">🔊</button><button id="refreshBtn" class="rbtn" title="Refresh now"><span class="ri" aria-hidden="true">↻</span><span id="upd">Loading…</span></button></div></div>
   </section>
   <div class="notice" id="notice" hidden><span id="noticeText"></span><button id="noticeBtn" class="go" hidden></button></div>
   <div class="row">
@@ -273,6 +273,41 @@ const mech = (b, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64
 function toast(t){ $("#toast").textContent = t; }
 function notice(text, btnText, fn){ $("#notice").hidden = !text; $("#noticeText").textContent = text || ""; const b = $("#noticeBtn"); b.hidden = !btnText; b.textContent = btnText || ""; b.onclick = fn || null; }
 
+/* ---------- sound effects (made in the page with Web Audio, no files) ---------- */
+const SND = {ctx:null, on: store.get("botdesk.sound", MODE === "app" ? "1" : "0") === "1", seen:{}, quietUntil:{}, ready:false};
+function sndCtx(){ try { SND.ctx = SND.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (SND.ctx.state === "suspended") SND.ctx.resume(); } catch(e) {} return SND.ctx; }
+function tone(freq, start, dur, type = "sine", vol = .18, slideTo){
+  const c = SND.ctx; if (!c) return; const t0 = c.currentTime + start, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t0); if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + .012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(g).connect(c.destination); o.start(t0); o.stop(t0 + dur + .02);
+}
+const SOUNDS = {
+  open(){ tone(880, 0, .09, "triangle", .14); tone(1320, .07, .08, "triangle", .1); },
+  win(){ tone(660, 0, .16, "sine", .2); tone(990, .13, .28, "sine", .2); tone(1320, .26, .35, "sine", .12); },
+  loss(){ tone(330, 0, .32, "sine", .2, 196); },
+  alert(){ for (let i = 0; i < 3; i++) tone(988, i * .2, .12, "square", .07); }
+};
+function play(kind){ if (!SND.on || !sndCtx()) return; SOUNDS[kind]?.(); }
+function soundCheck(){
+  let k = {open:0, win:0, loss:0, alert:0};
+  for (const b of BOTS) {
+    const tr = S[b.id].data?.trades || [], st = S[b.id].status, prev = SND.seen[b.id];
+    const now = {n: tr.length, done: new Set(tr.map((t, i) => t.pnl !== null && t.pnl !== undefined ? i : -1).filter(i => i >= 0)), st};
+    if (prev && SND.ready) {
+      if (now.n > prev.n) k.open++;
+      for (const i of now.done) if (!prev.done.has(i)) tr[i].pnl > 0 ? k.win++ : k.loss++;
+      if (MODE === "app" && prev.st === "running" && st === "stopped" && Date.now() > (SND.quietUntil[b.id] || 0)) k.alert++;
+    }
+    if (tr.length || st !== "unknown") SND.seen[b.id] = now;
+  }
+  SND.ready = true;
+  const order = ["alert", "loss", "win", "open"].filter(x => k[x] && (x !== "open" || MODE === "app"));
+  order.forEach((x, i) => setTimeout(() => play(x), i * 700));
+}
+function paintSound(){ const b = $("#sndBtn"); if (!b) return; b.textContent = SND.on ? "🔊" : "🔇"; b.title = SND.on ? "Sound on (click to mute)" : "Sound off (click to turn on)"; b.setAttribute("aria-pressed", SND.on); }
+addEventListener("pointerdown", () => { if (SND.on) sndCtx(); }, {once: true});
+
 function stats(d){
   const tr = (d && d.trades) || [], done = tr.filter(t => t.pnl !== null && t.pnl !== undefined);
   const wins = done.filter(t => t.pnl > 0), losses = done.filter(t => t.pnl <= 0);
@@ -325,6 +360,7 @@ function pillFor(r){
   return `<span class="pill stop num">STOPPED</span>`;
 }
 function render(){
+  soundCheck();
   const st = BOTS.map(b => ({b, s: stats(S[b.id].data), r: S[b.id]}));
   const tot = st.reduce((a,x) => a + x.s.pnl, 0), n = st.reduce((a,x) => a + x.s.done.length, 0);
   $("#fTotal").textContent = money(tot); $("#fTotal").className = "hd num " + (tot >= 0 ? "up" : "dn");
@@ -741,7 +777,7 @@ async function start(b){ const f = safeFolder(); if (!f) return false;
     await D.childProcess.exec(`start "${b.name} bot" /D "${f}" cmd /k ${py()} ${b.script} run`); toast(`${b.name} started in its own terminal window.`);
   }
   return true; }
-async function stop(b){ await wantSet(b, false); for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
+async function stop(b){ SND.quietUntil[b.id] = Date.now() + 60000; await wantSet(b, false); for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
 async function act(id, a){
   const b = ALL.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
   try {
@@ -806,6 +842,8 @@ async function bootApp(){
       if ((await D.permissions.state("full-access")) === "granted") goLive(); else toast("Access was not allowed, so the app stays in preview."); } catch(e) { toast(e.message); }
   });
 }
+$("#sndBtn").onclick = () => { SND.on = !SND.on; store.set("botdesk.sound", SND.on ? "1" : "0"); paintSound(); if (SND.on) { sndCtx(); play("win"); } };
+paintSound();
 $("#refreshBtn").onclick = async () => {
   const b = $("#refreshBtn"); if (b.classList.contains("spin")) return; b.classList.add("spin");
   try { if (MODE === "app") { if (live) { await refresh(); await pollLive(); } else toast("Not connected to the bots yet."); } else await loadPublic(); }
