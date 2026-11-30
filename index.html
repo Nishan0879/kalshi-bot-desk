@@ -108,16 +108,20 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .pubbar[hidden]{display:none}
 .pubbar .btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pubbar a{color:var(--ink)}
-.cal{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.cal{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.cal-h{display:flex;align-items:center;gap:8px}
+.cal-t{font-size:13px}
+.sel{flex:1;min-width:0}
+.sel select{width:100%}
 .cal .small{line-height:1.35}
-.cal button{min-height:36px;padding:0 12px;white-space:nowrap}
-.cal button[aria-pressed="true"]{border-color:var(--c);background:#1d1d20;color:#fff}
-.calp{padding:16px}
-.calp[hidden]{display:none}
-.calg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin-top:10px}
-.calg figure{margin:0}
-.calg svg{width:100%;height:auto;display:block}
-.calg svg text{font:11px "JetBrains Mono",monospace;fill:#7a7a7e}
+.sel select{font:500 13px Inter,sans-serif;min-height:36px;padding:0 28px 0 10px;border-radius:7px;border:1px solid var(--line);background:#18181a;color:var(--ink);cursor:pointer;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--mute) 50%),linear-gradient(135deg,var(--mute) 50%,transparent 50%);background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat}
+.sel select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+button.ico{min-height:36px;min-width:36px;padding:0;font-size:16px}
+button.ico.spin{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.calsvg{width:100%;height:auto;display:block}
+.calsvg text{font:10px "JetBrains Mono",monospace;fill:#7a7a7e}
 .lv-ok{color:#fff}.lv-no{color:var(--neg)}
 .flash-up{animation:fu 1.2s}
 .flash-dn{animation:fd 1.2s}
@@ -128,7 +132,7 @@ tr.new td{animation:nr 3s}
 .intro{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.4s ease-out forwards}
 @keyframes draw{to{stroke-dashoffset:0}}
 #cd{font-size:22px;font-weight:800;color:#fff}
-@media(prefers-reduced-motion:reduce){.card.hot .win::before,.lv-h .dot,.flash-up,.flash-dn,tr.new td,.intro{animation:none;stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.card.hot .win::before,.lv-h .dot,button.ico.spin,.flash-up,.flash-dn,tr.new td,.intro{animation:none;stroke-dashoffset:0}}
 @media(max-width:600px){.hero{padding:24px 18px 18px;min-height:220px}.hs{align-items:flex-start}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.set{grid-template-columns:minmax(0,1fr)}.top .hd{font-size:44px}}
 </style>
 </head>
@@ -172,12 +176,6 @@ tr.new td{animation:nr 3s}
     </aside>
   </div>
   <p class="toast" id="toast" role="status"></p>
-  <section class="panel calp" id="calp" hidden>
-    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><h2 class="hd" style="font-size:24px;margin:0">Calibration</h2>
-      <span class="small" style="margin-right:auto">Dots on the dashed line = the win chance is honest. Below the line = the model is too sure. Updated every hour.</span>
-      <button id="calRun">Recalculate now</button></div>
-    <div class="calg" id="calg"></div>
-  </section>
   <section class="panel term" id="term" hidden>
     <div class="term-h"><div class="tabs" id="termTabs"></div><span class="small" id="termNote"></span><button id="termStatus">Status</button><button id="termClose" aria-label="Close terminal">Close</button></div>
     <pre id="termOut" tabindex="0" aria-live="off"></pre>
@@ -318,7 +316,7 @@ function render(){
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
   $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades"; $("#tAll").hidden = !fb;
-  paintLive(); renderPub(); renderRec(); renderCal();
+  paintLive(); renderPub(); renderRec();
   if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
   else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
@@ -341,42 +339,45 @@ function calSummary(c){
 function calRow(b, r){
   if (MODE !== "app" || !live) return "";
   const c = r.calib, s = calSummary(c), on = !!r.calibOn;
-  const txt = !s ? "Calibration: no data yet"
+  const txt = !s ? "No data yet"
     : `Said ${(s.pred*100).toFixed(1)}%, won ${(s.won*100).toFixed(1)}% · <span class="${s.verdict === "honest" ? "up" : "dn"}">${s.verdict}</span> · ${c.points} pts${c.ready ? "" : " (need 200)"}`;
-  const st = on ? (c && c.ready ? "ON" : "ON · waiting") : "OFF";
-  return `<div class="cal"><span class="small">${txt}</span><button data-act="calib" aria-pressed="${on}" title="ON: the bot uses the measured win chance. OFF: the raw model.">Calib ${st}</button></div>`;
+  const wait = on && !(c && c.ready);
+  return `<div class="cal">
+    <strong class="cal-t">Calibration</strong>
+    <div class="cal-h"><label class="sel"><span class="sr">Calibration for ${esc(b.name)}</span>
+        <select data-act="calibsel" aria-label="Calibration for ${esc(b.name)}">
+          <option value="off" ${on ? "" : "selected"}>OFF · raw model</option>
+          <option value="on" ${on ? "selected" : ""}>ON · ${wait ? "waiting for data" : "measured chance"}</option>
+        </select></label>
+      <button data-act="calrun" class="ico" title="Recalculate calibration for all bots" aria-label="Recalculate calibration">↻</button></div>
+    ${calChart(b)}
+    <span class="small">${txt}</span></div>`;
 }
 function calChart(b){
-  const c = S[b.id].calib, W = 260, H = 230, L = 34, T = 10, R = 20, B = 28;
+  const c = S[b.id].calib, W = 260, H = 170, L = 30, T = 8, R = 18, B = 22;
   const x = p => L + (p - 0.5) / 0.5 * (W - L - R), y = p => H - B - (p - 0.5) / 0.5 * (H - T - B);
   let g = `<rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="none" stroke="#262628"/>`;
   for (const v of [0.6, 0.7, 0.8, 0.9]) g += `<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H-B}" stroke="#1b1b1d"/><line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#1b1b1d"/>`;
-  for (const v of [0.5, 0.75, 1]) g += `<text x="${x(v)}" y="${H-B+16}" text-anchor="middle">${v*100}%</text><text x="${L-5}" y="${y(v)+4}" text-anchor="end">${v*100}</text>`;
+  for (const v of [0.5, 0.75, 1]) g += `<text x="${x(v)}" y="${H-B+15}" text-anchor="middle">${v*100}%</text><text x="${L-5}" y="${y(v)+4}" text-anchor="end">${v*100}</text>`;
   g += `<line x1="${x(.5)}" y1="${y(.5)}" x2="${x(1)}" y2="${y(1)}" stroke="#7a7a7e" stroke-dasharray="4 4"/>`;
   if (c && c.points) {
     const fit = [[.5,.5], ...c.bins.map(z => [z.pred, z.fit])];
     g += `<polyline fill="none" stroke="${b.color}" stroke-width="1.5" opacity=".55" points="${fit.map(([p,q]) => `${x(p)},${y(Math.max(.5,q))}`).join(" ")}"/>`;
     for (const z of c.bins) if (z.n) {
-      const rr = Math.max(3, Math.min(11, Math.sqrt(z.n)));
+      const rr = Math.max(3, Math.min(10, Math.sqrt(z.n)));
       g += `<circle cx="${x(z.pred)}" cy="${y(Math.max(.5, z.actual))}" r="${rr}" fill="${b.color}" fill-opacity=".85"><title>Said ${(z.lo*100).toFixed(0)}–${(z.hi*100).toFixed(0)}% (avg ${(z.pred*100).toFixed(1)}%): won ${(z.actual*100).toFixed(1)}% of ${z.n}</title></circle>`;
     }
-  } else g += `<text x="${W/2}" y="${H/2}" text-anchor="middle">no data yet</text>`;
-  const s = calSummary(c);
-  return `<figure><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><strong style="color:${b.color}">${esc(b.name)}</strong><span class="small">${S[b.id].calibOn ? "Calibration ON" : "OFF"}</span></div>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(b.name)} calibration: predicted win chance against real win rate">${g}</svg>
-    <figcaption class="small">${s ? `${c.points} points from ${c.windows} windows. Said ${(s.pred*100).toFixed(1)}%, won ${(s.won*100).toFixed(1)}%.` : "Needs past windows in this bot's log."} x = model said, y = really won.</figcaption></figure>`;
+  } else g += `<text x="${(L+W-R)/2}" y="${(T+H-B)/2+4}" text-anchor="middle">no data yet</text>`;
+  return `<svg class="calsvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(b.name)} calibration: model said (across) against really won (up). Dots on the dashed line mean honest.">${g}</svg>`;
 }
-function renderCal(){
-  const el = $("#calp"); if (MODE !== "app" || !live) { el.hidden = true; return; }
-  el.hidden = false; $("#calg").innerHTML = BOTS.map(calChart).join("");
-}
-$("#calRun").onclick = async () => {
-  const f = safeFolder(); if (!f) return; const btn = $("#calRun");
-  btn.disabled = true; btn.textContent = "Recalculating…";
+async function recalc(btn){
+  const f = safeFolder(); if (!f) return;
+  if (btn) { btn.disabled = true; btn.classList.add("spin"); }
+  toast("Recalculating calibration… the first run can take about a minute.");
   try { await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} calibration.py`, {timeout: 600000}); toast("Calibration updated."); }
   catch(e) { toast("Calibration failed: " + e.message); }
-  btn.disabled = false; btn.textContent = "Recalculate now"; refresh();
-};
+  refresh();
+}
 
 /* ---------- publisher strip (app only) ---------- */
 function renderPub(){
@@ -413,7 +414,7 @@ async function toggleCalib(id){
   try { await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} calibration.py ${on ? "on" : "off"} ${id}`, {timeout: 30000});
     r.calibOn = on; render();
     toast(on ? `${BOTS.find(b => b.id === id).name}: calibration ON. The bot uses the measured win chance within a minute${r.calib?.ready ? "" : " (after it has 200 points)"}.` : `${BOTS.find(b => b.id === id).name}: calibration OFF. The bot uses the raw model.`);
-  } catch(e) { toast("Could not change calibration: " + e.message); }
+  } catch(e) { toast("Could not change calibration: " + e.message); render(); }
 }
 async function runBacktest(btn){
   const f = safeFolder(); if (!f) return;
@@ -508,10 +509,15 @@ setInterval(clock, 1000); setInterval(() => { if (Object.values(LIVE).some(L => 
 $("#cards").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
   const id = btn.closest(".card").dataset.id;
-  if (btn.dataset.act === "calib") { toggleCalib(id); return; }
+  if (btn.dataset.act === "calrun") { recalc(btn); return; }
   if (btn.dataset.act === "log") { openTerm(termBot === id && !$("#term").hidden ? null : id); return; }
   if (btn.dataset.act === "trades") { filter = filter === id ? null : id; render(); if (filter) $("#tTitle").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); return; }
   act(id, btn.dataset.act);
+});
+$("#cards").addEventListener("change", e => {
+  const sel = e.target.closest('select[data-act="calibsel"]'); if (!sel) return;
+  const id = sel.closest(".card").dataset.id;
+  if ((sel.value === "on") !== !!S[id].calibOn) toggleCalib(id);
 });
 $("#tAll").onclick = () => { filter = null; render(); };
 
