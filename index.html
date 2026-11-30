@@ -50,21 +50,22 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 @media(min-width:1100px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}.card .ch .hd{font-size:26px}}
 .card{padding:16px;display:flex;flex-direction:column;gap:12px;border-top-width:3px}
 .ch{display:flex;align-items:center;gap:12px}
-.ch .hd{font-size:30px}
-.ch .pill{margin-left:auto}
+.nm{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
+.ch .hd{font-size:30px;overflow-wrap:anywhere}
 .kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
 .kv dt{font-size:12px;color:var(--mute)}
 .kv dd{margin:0;font-weight:600;white-space:nowrap}
 .prog{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:5px}
 .bar{height:6px;background:var(--line);border-radius:3px}
 .bar i{display:block;height:6px;border-radius:3px}
-.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(58px,1fr));gap:6px;margin-top:auto}
+.btns button{padding:0 8px}
 button{font:500 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:7px;border:1px solid var(--line);background:#18181a;color:var(--ink);cursor:pointer}
 button:hover:not(:disabled){border-color:var(--mute)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 button:disabled{opacity:.35;cursor:default}
 button.go{background:#2a0709;border-color:var(--red)}
-.tr{margin-left:auto;background:transparent}
+.tr{background:transparent}
 .up{color:#fff}.dn{color:var(--neg)}.mu{color:var(--mute)}
 .tbl{padding:16px}
 .scroll{overflow-x:auto}
@@ -79,6 +80,22 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .set{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;gap:10px;align-items:end}
 label{font-size:13px;display:block}
 input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.card{transition:box-shadow .4s,border-color .4s}
+.card.hot{box-shadow:0 0 0 1px var(--c),0 0 28px -8px var(--c)}
+.win{margin:0;font-size:13px;color:var(--mute)}
+.card.hot .win{color:var(--ink)}
+.card.hot .win::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:6px;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.flash-up{animation:fu 1.2s}
+.flash-dn{animation:fd 1.2s}
+@keyframes fu{0%{color:#fff;text-shadow:0 0 14px #fff}100%{text-shadow:none}}
+@keyframes fd{0%{color:var(--neg);text-shadow:0 0 14px var(--neg)}100%{text-shadow:none}}
+tr.new td{animation:nr 3s}
+@keyframes nr{0%{background:#3a0a0d}100%{background:transparent}}
+.intro{stroke-dasharray:1;stroke-dashoffset:1;animation:draw 1.4s ease-out forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+#cd{font-size:22px;font-weight:800;color:#fff}
+@media(prefers-reduced-motion:reduce){.card.hot .win::before,.flash-up,.flash-dn,tr.new td,.intro{animation:none;stroke-dashoffset:0}}
 @media(max-width:600px){.hero{padding:24px 18px 18px;min-height:220px}.hs{align-items:flex-start}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.set{grid-template-columns:minmax(0,1fr)}.top .hd{font-size:44px}}
 </style>
 </head>
@@ -103,7 +120,7 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
       <blockquote><p class="hd">Fall seven times,</p><p class="hd" style="color:var(--red)">stand up eight.</p></blockquote>
       <p class="tag">BOT DESK &nbsp;|&nbsp; KALSHI BTC 15-MIN &nbsp;|&nbsp; PAPER</p>
     </div>
-    <div class="hs"><span class="pill run num" id="fRun">● – running</span><span class="small" id="upd">Loading…</span></div>
+    <div class="hs"><span class="small">Next close in</span><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><span class="small" id="upd">Loading…</span></div>
   </section>
   <div class="notice" id="notice" hidden><span id="noticeText"></span><button id="noticeBtn" class="go" hidden></button></div>
   <div class="row">
@@ -149,6 +166,8 @@ const BOTS = [
    visor: circ(32,27,6.5)+" M18 26 h7 v2 h-7 Z M39 26 h7 v2 h-7 Z", glint:"M29 24.5 l2 -1.5", chest:"M32 48 L33.8 51.6 L37.8 52.1 L34.9 54.9 L35.6 58.8 L32 56.9 L28.4 58.8 L29.1 54.9 L26.2 52.1 L30.2 51.6 Z"}
 ];
 const GOAL = 300;
+const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600]};   // seconds before close each bot may trade
+const last = {}, seen = new Set(); let firstDraw = true;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
@@ -194,11 +213,11 @@ function draw(){
     g += `<text x="${X(t)}" y="${H-6}" text-anchor="middle">${esc(lab)}</text>`; }
   const ends = [];
   for (const s of ser) { let d = `M${X(s.p[0].x)},${Y(0)}`; s.p.forEach((q,i) => { if (i) d += `H${X(q.x)}V${Y(q.v)}`; }); const last = s.p[s.p.length-1]; d += `H${X(now)}`;
-    g += `<path d="${d}" fill="none" stroke="${s.b.color}" stroke-width="${s.b.id==="lockin"?3:2}" stroke-linejoin="round"/><circle cx="${X(now)}" cy="${Y(last.v)}" r="4" fill="${s.b.color}"/>`;
+    g += `<path d="${d}" pathLength="1" class="${firstDraw?"intro":""}" fill="none" stroke="${s.b.color}" stroke-width="${s.b.id==="lockin"?3:2}" stroke-linejoin="round"/><circle cx="${X(now)}" cy="${Y(last.v)}" r="4" fill="${s.b.color}"/>`;
     ends.push({y: Y(last.v), b: s.b, v: last.v}); }
   ends.sort((a,b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i-1].y < 18) ends[i].y = ends[i-1].y + 18;
   for (const e of ends) g += `<text x="${W-m.r+10}" y="${e.y+4}" style="fill:${e.b.color};font-weight:600">${esc(narrow ? money(e.v) : e.b.name + " " + money(e.v))}</text>`;
-  chart.innerHTML = g;
+  chart.innerHTML = g; firstDraw = false;
 }
 const ro = new ResizeObserver(draw); ro.observe(chart);
 
@@ -227,10 +246,10 @@ function render(){
   $("#cards").innerHTML = st.map(({b, s, r}) => {
     const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null, pr = Math.min(100, s.done.length / GOAL * 100);
     const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}` : "";
-    return `<article class="panel card" data-id="${b.id}" style="border-top-color:${b.color}">
-      <div class="ch">${mech(b,64)}<h2 class="hd">${esc(b.name)}</h2>${pillFor(r)}</div>
+    return `<article class="panel card" data-id="${b.id}" style="border-top-color:${b.color};--c:${b.color}">
+      <div class="ch">${mech(b,56)}<div class="nm"><h2 class="hd">${esc(b.name)}</h2>${pillFor(r)}</div></div>
       <p class="small" style="margin:-6px 0 0">${esc(b.blurb)}</p>
-      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="hd num" style="font-size:40px">$${s.bank.toFixed(2)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}">${money(s.pnl)} · ${s.pct>=0?"+":"−"}${Math.abs(s.pct).toFixed(1)}%</span></div>
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="hd num bank" style="font-size:40px">$${s.bank.toFixed(2)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}">${money(s.pnl)} · ${s.pct>=0?"+":"−"}${Math.abs(s.pct).toFixed(1)}%</span></div>
       <dl class="kv">
         <div><dt>Closed / open</dt><dd class="num">${s.done.length} / ${s.open}</dd></div>
         <div><dt>Win rate</dt><dd class="num">${s.wr===null?"–":(s.wr*100).toFixed(1)+"%"}</dd></div>
@@ -239,6 +258,7 @@ function render(){
         <div><dt>Avg loss</dt><dd class="num">${s.losses?"−$"+s.avgL.toFixed(2):"–"}</dd></div>
         <div><dt>Break-even win rate</dt><dd class="num">${s.be===null?"–":(s.be*100).toFixed(0)+"%"}</dd></div>
       </dl>
+      <p class="win" data-id="${b.id}"></p>
       <div><div class="prog"><span>To ${GOAL} trades</span><span class="num">${s.done.length} / ${GOAL}</span></div><div class="bar"><i style="width:${pr}%;background:${b.color}"></i></div></div>
       <p class="small" style="margin:0">${live ? (ago===null ? "Not started yet." : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} ago.`) : (MODE==="app" ? "Install the app to see live status." : "")}</p>
       <div class="btns">${act}<button class="tr" data-act="trades" aria-pressed="${filter===b.id}" style="border-color:${b.color};color:${filter===b.id?"#fff":b.color}${filter===b.id?";background:"+b.color:""}">Trades (${s.tr.length})</button></div>
@@ -252,10 +272,45 @@ function render(){
   else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
     const open = t.pnl === null || t.pnl === undefined, res = open ? "Open" : ({sold:"Sold", target:"Hit target", stop:"Stopped out", time:"Time exit"}[t.result] || (t.pnl > 0 ? "Won" : "Lost")), d = new Date(t.ts);
-    return `<tr><td class="num">${esc(d.toLocaleDateString([], {month:"short", day:"numeric"}) + " " + d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}</td><td><span class="sw" style="background:${b.color}"></span>${esc(b.name)}</td><td class="num">${esc(String(t.ticker).slice(-12))}</td><td class="num">${esc(String(t.side).toUpperCase())}</td><td class="num r">${esc(t.count)} @ ${esc(Number(t.price).toFixed(2))}</td><td>${res}</td><td class="num r ${open?"mu":t.pnl>0?"up":"dn"}">${open ? "–" : esc(money(t.pnl))}</td></tr>`;
+    return `<tr data-k="${esc(b.id + t.ts)}"><td class="num">${esc(d.toLocaleDateString([], {month:"short", day:"numeric"}) + " " + d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}</td><td><span class="sw" style="background:${b.color}"></span>${esc(b.name)}</td><td class="num">${esc(String(t.ticker).slice(-12))}</td><td class="num">${esc(String(t.side).toUpperCase())}</td><td class="num r">${esc(t.count)} @ ${esc(Number(t.price).toFixed(2))}</td><td>${res}</td><td class="num r ${open?"mu":t.pnl>0?"up":"dn"}">${open ? "–" : esc(money(t.pnl))}</td></tr>`;
   }).join("") : `<tr><td colspan="7">No trades yet.</td></tr>`;
   draw();
+  liven(st, tot);
 }
+
+function tween(el, from, to, fmt){
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 700;
+  const step = now => { const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) ** 3; el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+  el.classList.add(to > from ? "flash-up" : "flash-dn");
+}
+function liven(st, tot){
+  if (last.tot !== undefined && last.tot !== tot) tween($("#fTotal"), last.tot, tot, money);
+  last.tot = tot;
+  for (const {b, s} of st) {
+    const el = document.querySelector(`.card[data-id="${b.id}"] .bank`);
+    if (el && last[b.id] !== undefined && Math.abs(last[b.id] - s.bank) > 1e-9) tween(el, last[b.id], s.bank, v => "$" + v.toFixed(2));
+    last[b.id] = s.bank;
+  }
+  const rows = [...document.querySelectorAll("#trades tbody tr[data-k]")];
+  const fresh = seen.size > 0;
+  for (const r of rows) { if (fresh && !seen.has(r.dataset.k)) r.classList.add("new"); seen.add(r.dataset.k); }
+  clock();
+}
+function clock(){
+  const now = Date.now() / 1000, left = 900 - (now % 900);
+  $("#cd").textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
+  const mmss = x => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+  for (const b of BOTS) {
+    const [lo, hi] = WIN[b.id] || [0, 0], card = document.querySelector(`.card[data-id="${b.id}"]`), p = document.querySelector(`.win[data-id="${b.id}"]`);
+    if (!card || !p) continue;
+    const hot = left <= hi && left >= lo && S[b.id].status !== "stopped" && S[b.id].status !== "paused";
+    card.classList.toggle("hot", hot);
+    p.textContent = hot ? `Trading window open · ${mmss(left - lo)} left` : `Next trading window in ${mmss(left > hi ? left - hi : left + 900 - hi)}`;
+  }
+}
+setInterval(clock, 1000);
 
 $("#cards").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
