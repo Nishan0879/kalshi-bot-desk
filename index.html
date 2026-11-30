@@ -127,7 +127,10 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .sel select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 button.ico{min-height:36px;min-width:36px;padding:0;font-size:16px}
-button.ico.spin{animation:spin 1s linear infinite}
+button.ico.spin,.rbtn.spin .ri{animation:spin 1s linear infinite}
+.rbtn{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;min-height:32px;padding:4px 10px;font-size:13px;color:var(--mute);background:transparent}
+.rbtn .ri{display:inline-block;font-size:15px;color:#fff}
+.rbtn:hover{color:#fff}
 @keyframes spin{to{transform:rotate(360deg)}}
 .calsvg{width:100%;height:auto;display:block}
 .calsvg text{font:10px "JetBrains Mono",monospace;fill:#7a7a7e}
@@ -186,7 +189,7 @@ tr.new td{animation:nr 3s}
       <blockquote><p class="hd">Fall seven times,</p><p class="hd" style="color:var(--red)">stand up eight.</p></blockquote>
       <p class="tag">BOT DESK &nbsp;|&nbsp; KALSHI BTC 15-MIN &nbsp;|&nbsp; PAPER</p>
     </div>
-    <div class="hs"><span class="small">Next close in</span><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><span class="small" id="upd">Loading…</span><button class="ico" id="refreshBtn" title="Refresh now" aria-label="Refresh now">↻</button></div>
+    <div class="hs"><span class="small">Next close in</span><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><button id="refreshBtn" class="rbtn" title="Refresh now"><span class="ri" aria-hidden="true">↻</span><span id="upd">Loading…</span></button></div>
   </section>
   <div class="notice" id="notice" hidden><span id="noticeText"></span><button id="noticeBtn" class="go" hidden></button></div>
   <div class="row">
