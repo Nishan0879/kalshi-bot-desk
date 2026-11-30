@@ -37,10 +37,10 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .notice[hidden]{display:none}
 .row{display:flex;flex-wrap:wrap;gap:16px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.chartp{flex:999 1 560px;padding:18px 18px 10px}
+.chartp{flex:999 1 560px;padding:18px 18px 10px;display:flex;flex-direction:column}
 .top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px}
 .top .hd{font-size:52px}
-.fig{position:relative;height:clamp(220px,26vw,300px);margin-top:10px}
+.fig{position:relative;flex:1 1 auto;min-height:clamp(220px,26vw,300px);margin-top:10px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .fig text{font:12px "JetBrains Mono",monospace;fill:#7a7a7e;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
 .lb{flex:1 1 300px;display:flex;flex-direction:column;gap:10px}
@@ -257,6 +257,7 @@ function stats(d){
   return {tr, done, wins:wins.length, losses:losses.length, open:tr.length-done.length, pnl, pct:pnl/start*100,
     bank:(d && typeof d.bankroll === "number") ? d.bankroll : start + pnl, avgW, avgL, be: avgW && avgL ? avgL/(avgW+avgL) : null, wr: done.length ? wins.length/done.length : null};
 }
+function curve0(s){ return s.p[s.p.length-1].v; }
 function curve(d){ const pts=[]; let v=0; for (const t of (d?.trades||[])) { if (t.pnl===null||t.pnl===undefined) continue; const x=Date.parse(t.ts); if(!pts.length) pts.push({x,v:0}); v+=t.pnl; pts.push({x,v}); } return pts; }
 function ticks(a,b,n){ const span=(b-a)||1, raw=span/n, mag=10**Math.floor(Math.log10(raw)); const st=[1,2,2.5,5,10].map(x=>x*mag).find(x=>x>=raw); const out=[]; for(let v=Math.ceil(a/st)*st; v<=b+1e-9; v+=st) out.push(+v.toFixed(6)); return out; }
 
@@ -269,7 +270,8 @@ function draw(){
   const now = live && MODE === "app" ? Date.now() : Math.max(updated || 0, ...xs);
   const x0 = Math.min(...xs), x1 = Math.max(now, x0 + 3600e3);
   let v0 = Math.min(0,...vs), v1 = Math.max(0,...vs); const pad = (v1-v0)*.1 || 1; v0 -= pad; v1 += pad;
-  const narrow = W < 520, m = {l:52, r: narrow ? 70 : 140, t:14, b:26};
+  const narrow = W < 520, lab = s => narrow ? money(curve0(s)) : s.b.name + " " + money(curve0(s));
+  const m = {l:52, r: Math.min(W * 0.4, 18 + 7.4 * Math.max(...ser.map(s => lab(s).length))), t:14, b:26};
   const X = x => m.l + (x-x0)/(x1-x0)*(W-m.l-m.r), Y = v => m.t + (v1-v)/(v1-v0)*(H-m.t-m.b);
   let g = "";
   for (const v of ticks(v0, v1, narrow?3:5)) g += v === 0 ? `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#3a3a3d" stroke-width="1.5" stroke-dasharray="4 4"/>` : `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1c1c1e"/>`, g += `<text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v<0?"−":"+"}$${Math.abs(v)}</text>`;
@@ -283,6 +285,7 @@ function draw(){
     g += `<path d="${d}" pathLength="1" class="${firstDraw?"intro":""}" fill="none" stroke="${s.b.color}" stroke-width="${s.b.id==="lockin"?3:2}" stroke-linejoin="round"/><circle cx="${X(now)}" cy="${Y(last.v)}" r="4" fill="${s.b.color}"/>`;
     ends.push({y: Y(last.v), b: s.b, v: last.v}); }
   ends.sort((a,b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i-1].y < 18) ends[i].y = ends[i-1].y + 18;
+  const maxY = H - m.b - 2; for (let i = ends.length - 1; i >= 0; i--) { const lim = i === ends.length - 1 ? maxY : ends[i+1].y - 18; if (ends[i].y > lim) ends[i].y = lim; }
   for (const e of ends) g += `<text x="${W-m.r+10}" y="${e.y+4}" style="fill:${e.b.color};font-weight:600">${esc(narrow ? money(e.v) : e.b.name + " " + money(e.v))}</text>`;
   chart.innerHTML = g; firstDraw = false;
 }
