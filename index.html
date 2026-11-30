@@ -132,6 +132,10 @@ button.ico.spin,.rbtn.spin .ri{animation:spin 1s linear infinite}
 .rbtn .ri{display:inline-block;font-size:15px;color:#fff}
 .rbtn:hover{color:#fff}
 @keyframes spin{to{transform:rotate(360deg)}}
+a.lbi{color:inherit;text-decoration:none;cursor:pointer;transition:border-color .15s,background .15s}
+a.lbi:hover,a.lbi:focus-visible{border-color:#4a4a4d;background:#151517}
+.card.ping{animation:ping 1.2s ease-out}
+@keyframes ping{0%{box-shadow:0 0 0 3px var(--c)}100%{box-shadow:0 0 0 0 transparent}}
 .calsvg{width:100%;height:auto;display:block}
 .calsvg text{font:10px "JetBrains Mono",monospace;fill:#7a7a7e}
 .autobar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);cursor:pointer}
@@ -327,13 +331,13 @@ function render(){
   $("#fRun").textContent = live ? `● ${running} / ${BOTS.length} running` : "● – running";
   const ranked = [...st].sort((a,b) => b.s.pnl - a.s.pnl);
 
-  $("#lb").innerHTML = ranked.map(({b, s}) => `<div class="panel lbi"><span class="av">${mech(b,40)}</span><span style="font-weight:600">${esc(b.name)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}" style="font-weight:800;font-size:18px">${s.done.length?money(s.pnl):"$0.00"}</span><span class="small">${s.wins} W · ${s.losses} L${s.open?` · ${s.open} open`:""}</span><span class="num small">$${s.bank.toFixed(2)}</span></div>`).join("");
+  $("#lb").innerHTML = ranked.map(({b, s}) => `<a class="panel lbi" href="#card-${b.id}" data-go="${b.id}" title="Go to the ${esc(b.name)} card"><span class="av">${mech(b,40)}</span><span style="font-weight:600">${esc(b.name)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}" style="font-weight:800;font-size:18px">${s.done.length?money(s.pnl):"$0.00"}</span><span class="small">${s.wins} W · ${s.losses} L${s.open?` · ${s.open} open`:""}</span><span class="num small">$${s.bank.toFixed(2)}</span></a>`).join("");
   const w = S.lockin.data?.windows; $("#pcheck").hidden = !w;
   if (w) $("#pcheck").textContent = `Price check: our BTC average matched Kalshi's result in ${w.agree} / ${w.n} windows.`;
   $("#cards").innerHTML = st.map(({b, s, r}) => {
     const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null, pr = Math.min(100, s.done.length / GOAL * 100);
     const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}<button data-act="log" ${!live ? "disabled" : ""} aria-pressed="${termBot===b.id}">Log</button>` : "";
-    return `<article class="panel card" data-id="${b.id}" style="border-top-color:${b.color};--c:${b.color}">
+    return `<article class="panel card" id="card-${b.id}" data-id="${b.id}" style="border-top-color:${b.color};--c:${b.color}">
       <div class="ch">${mech(b,56)}<div class="nm"><h2 class="hd">${esc(b.name)}</h2>${pillFor(r)}</div></div>
       <p class="small" style="margin:-6px 0 0">${esc(b.blurb)}</p>
       <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="hd num bank" style="font-size:40px">$${s.bank.toFixed(2)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}">${money(s.pnl)} · ${s.pct>=0?"+":"−"}${Math.abs(s.pct).toFixed(1)}%</span></div>
@@ -611,6 +615,12 @@ $("#cards").addEventListener("change", e => {
   const sel = e.target.closest('select[data-act="calibsel"]'); if (!sel) return;
   const id = sel.closest(".card").dataset.id;
   if ((sel.value === "on") !== !!S[id].calibOn) toggleCalib(id);
+});
+$("#lb").addEventListener("click", e => {
+  const a = e.target.closest("a[data-go]"); if (!a) return; e.preventDefault();
+  const card = document.getElementById("card-" + a.dataset.go); if (!card) return;
+  card.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center"});
+  card.classList.remove("ping"); void card.offsetWidth; card.classList.add("ping");
 });
 $("#tAll").onclick = () => { filter = null; render(); };
 
