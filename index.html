@@ -130,6 +130,10 @@ button.ico.spin{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .calsvg{width:100%;height:auto;display:block}
 .calsvg text{font:10px "JetBrains Mono",monospace;fill:#7a7a7e}
+.autobar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);cursor:pointer}
+.autobar input[type=checkbox]{width:18px;height:18px;accent-color:var(--red)}
+.autobar .grp{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.autobar .sep{width:1px;align-self:stretch;background:var(--line)}
 .lv-ok{color:#fff}.lv-no{color:var(--neg)}
 .flash-up{animation:fu 1.2s}
 .flash-dn{animation:fd 1.2s}
@@ -190,6 +194,7 @@ tr.new td{animation:nr 3s}
   </section>
   <section class="panel pubbar" id="pubbar" hidden></section>
   <section class="panel pubbar" id="recbar" hidden></section>
+  <section class="panel pubbar autobar" id="autobar" hidden></section>
   <div class="cards" id="cards"></div>
   <section class="panel tbl">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px"><h2 class="hd" id="tTitle" style="font-size:24px">Latest trades</h2><button id="tAll" hidden>Show all bots</button></div>
@@ -324,7 +329,7 @@ function render(){
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
   $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades"; $("#tAll").hidden = !fb;
-  paintLive(); renderPub(); renderRec();
+  paintLive(); renderPub(); renderRec(); renderAuto();
   if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
   else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
@@ -440,6 +445,42 @@ async function runBacktest(btn){
   } catch(e) { $("#termNote").textContent = "Backtest failed: " + e.message; }
   btn.disabled = false;
 }
+/* ---------- auto-start + Telegram alerts ---------- */
+const AUTO = {sup: null, tg: false, al: null};
+function renderAuto(){
+  const el = $("#autobar"); if (MODE !== "app" || !live) { el.hidden = true; return; }
+  const sup = AUTO.sup, alive = sup && Date.now() / 1000 - sup.ts < 120, inst = sup ? sup.installed : false;
+  const al = AUTO.al || {enabled: true, opens: true, closes: true, stops: true, problems: true};
+  const off = Object.entries(sup?.want || {}).filter(([, v]) => !v).map(([k]) => ALL.find(b => b.id === k)?.name || k);
+  const box = (k, label) => `<label><input type="checkbox" data-al="${k}" ${al[k] ? "checked" : ""} ${!AUTO.tg || !al.enabled ? "disabled" : ""}> ${label}</label>`;
+  el.hidden = false;
+  el.innerHTML = `<div class="grp"><strong>Auto-start</strong>${alive ? `<span class="pill run num">● ON</span>` : `<span class="pill stop num">OFF</span>`}
+      <span class="small">${alive ? `Starts with Windows${inst ? "" : " (not installed)"} · restarts stopped programs${off.length ? ` · kept off: ${esc(off.join(", "))}` : ""}` : "Programs do not start with Windows or restart by themselves"}</span>
+      ${alive ? `<button data-auto="uninstall">Turn off</button>` : `<button class="go" data-auto="install">Turn on</button>`}</div>
+    <span class="sep" aria-hidden="true"></span>
+    <div class="grp"><strong>Telegram alerts</strong>${AUTO.tg ? (al.enabled ? `<span class="pill run num">● ON</span>` : `<span class="pill stop num">PAUSED</span>`) : `<span class="pill stop num">NOT SET UP</span>`}
+      ${AUTO.tg ? `${box("opens", "Buys")}${box("closes", "Results")}${box("stops", "Stops")}${box("problems", "Problems")}
+        <button data-auto="${al.enabled ? "aloff" : "alon"}">${al.enabled ? "Pause" : "Resume"}</button><button data-auto="test">Send test</button>`
+        : `<button class="go" data-auto="tgsetup">Set up Telegram</button>`}</div>`;
+}
+async function py1(cmd, ms = 30000){ const f = safeFolder(); if (!f) throw new Error("bot folder");
+  return D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} ${cmd}`, {timeout: ms}); }
+$("#autobar").addEventListener("click", async e => {
+  const btn = e.target.closest("button[data-auto]"); if (!btn) return; const a = btn.dataset.auto; btn.disabled = true;
+  try {
+    if (a === "install") { const r = await py1("supervisor.py install"); toast((r.stdout || "").split("\n")[0] || "Auto-start is ON."); }
+    if (a === "uninstall") { await py1("supervisor.py uninstall"); toast("Auto-start is OFF. The bots keep running now."); }
+    if (a === "tgsetup") { const f = safeFolder(); if (f) { await D.childProcess.exec(`start "Telegram setup" /D "${f}" cmd /k ${py()} alerts.py setup`); toast("Follow the steps in the new Telegram setup window."); } }
+    if (a === "test") { const r = await py1("alerts.py test"); toast((r.stdout || r.stderr || "").trim() || "Sent."); }
+    if (a === "aloff" || a === "alon") { await py1(`alerts.py ${a === "aloff" ? "off" : "on"}`); toast(a === "aloff" ? "Telegram alerts paused." : "Telegram alerts on."); }
+  } catch(err) { toast(err.message); }
+  btn.disabled = false; setTimeout(refresh, 1500);
+});
+$("#autobar").addEventListener("change", async e => {
+  const cb = e.target.closest("input[data-al]"); if (!cb) return;
+  try { await py1(`alerts.py set ${cb.dataset.al} ${cb.checked ? "on" : "off"}`); toast(`${cb.parentElement.textContent.trim()} alerts ${cb.checked ? "on" : "off"}.`); }
+  catch(err) { toast(err.message); cb.checked = !cb.checked; }
+});
 $("#pubbar").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
   if (btn.dataset.act === "log") { openTerm(termBot === "publish" && !$("#term").hidden ? null : "publish"); return; }
@@ -623,6 +664,9 @@ async function refresh(){
       try { r.calibOn = await D.fs.exists(dir + "calibration_on"); } catch(e) { r.calibOn = false; }
       if (procs) { r.procs = procs.filter(p => b.re.test(p.CommandLine || "")); r.status = r.procs.length ? (r.paused ? "paused" : "running") : "stopped"; }
     }
+    { const t = await readText("~/.kalshi_desk/status.json"); try { AUTO.sup = t ? JSON.parse(t) : null; } catch(e) {}
+      try { AUTO.tg = await D.fs.exists("~/.kalshi/telegram.json"); } catch(e) { AUTO.tg = false; }
+      const a = await readText("~/.kalshi/alerts.json"); try { AUTO.al = a ? JSON.parse(a) : null; } catch(e) {} }
     { const r = S.recorder, t = await readText("~/.kalshi_tape/status.json"); try { r.data = t ? JSON.parse(t) : null; } catch(e) {}
       if (procs) { r.procs = procs.filter(p => REC.re.test(p.CommandLine || "")); r.status = r.procs.length ? "running" : "stopped"; } }
     { const r = S.publish, t = await readText("~/.kalshi_publish/last.json"); try { r.data = t ? JSON.parse(t) : null; } catch(e) {}
@@ -634,7 +678,10 @@ async function refresh(){
 function safeFolder(){ const f = folder();
   if (!f || /["&|<>^]/.test(f)) { toast("Check the bot folder in Settings."); return null; }
   if (!/^[\w.\- ]+$/.test(py())) { toast("Check the Python command in Settings."); return null; } return f; }
+async function wantSet(b, on){ const f = safeFolder(); if (!f) return;
+  await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} supervisor.py want ${b.id} ${on ? "on" : "off"}`, {timeout: 20000}).catch(() => {}); }
 async function start(b){ const f = safeFolder(); if (!f) return;
+  await wantSet(b, true);
   if (!(await D.fs.exists(f + "\\" + b.script).catch(() => false))) { toast(`${b.script} is not in ${f}. Check the bot folder in Settings.`); return; }
   if (hideWin()) {
     const ps = `Start-Process -FilePath '${py()}' -ArgumentList '${b.script} run' -WorkingDirectory '${f.replace(/'/g, "''")}' -WindowStyle Hidden`;
@@ -643,7 +690,7 @@ async function start(b){ const f = safeFolder(); if (!f) return;
   } else {
     await D.childProcess.exec(`start "${b.name} bot" /D "${f}" cmd /k ${py()} ${b.script} run`); toast(`${b.name} started in its own terminal window.`);
   } }
-async function stop(b){ for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
+async function stop(b){ await wantSet(b, false); for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
 async function act(id, a){
   const b = ALL.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
   try {
