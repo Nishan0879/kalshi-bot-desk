@@ -6,291 +6,358 @@
 <title>Kalshi Bot Desk</title>
 <meta name="description" content="Live paper-trading results of three Kalshi BTC 15-minute bots.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@400;600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: a trading desk control panel, dense and calm
-   IDEA a weather-desk board: each bot is a station, its P&L a track over time
-   PICTURE one wide chart of each bot's running P&L since it started, step lines on a shared clock
-   COLOUR navy #0b1433 ground in both themes; Lock-In #f7e463, Momentum #e8452c, Late Value #7d8cff; #4fc1c6 marks "running"
-   TYPE Red Hat Display 800 for figures and titles + Red Hat Text
-   LAYOUT finding and totals across the top, chart full width, three bot cards in a row, trades table; phone stacks all */
-:root{color-scheme:dark;--bg:#0b1433;--panel:#121d45;--line:#26346b;--ink:#eef1ff;--mute:#a3acd6;--run:#4fc1c6;--bad:#e8452c;--warn:#f7e463}
+/* VOICE night-watch trading desk: dark, sharp, few colours
+   IDEA a rooftop lookout over the market: the quote is the oath, the bots are the crew
+   PICTURE red-moon skyline with a hooded lookout, then the P&L chart
+   COLOUR black #050505, red #e1121b, white; bots red / amber #f2a516 / blue #2f6bff
+   TYPE Barlow Condensed 800 uppercase for headlines and big figures, Inter text, JetBrains Mono numbers
+   LAYOUT hero band, chart beside leaderboard, three bot cards, trades table; phone stacks */
+:root{color-scheme:dark;--bg:#050505;--panel:#0f0f10;--line:#262628;--ink:#f4f4f4;--mute:#9c9c9f;--red:#e1121b;--neg:#ff4a52}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
-.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-h1{font:800 clamp(30px,4vw,46px)/1.05 "Red Hat Display",sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
-h2{font:800 22px/1.2 "Red Hat Display",sans-serif;margin:0}
-.lede{color:var(--mute);margin:0;max-width:70ch}
-.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end}
-.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.figs div{background:var(--panel);padding:12px 14px}
-.figs b{display:block;font:800 clamp(22px,2.6vw,30px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
-.figs span{color:var(--mute);font-size:13px}
-.notice{margin-top:16px;padding:12px 14px;border:1px solid var(--warn);border-radius:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1280px;margin:0 auto;padding:20px max(16px,2vw) 40px;display:flex;flex-direction:column;gap:16px}
+.hd{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:.95;margin:0}
+.num{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.hero{position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--line);min-height:260px;padding:36px 28px 28px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px 28px}
+.hero .sky{position:absolute;inset:0;width:100%;height:100%}
+.q{position:relative;flex:999 1 380px}
+.q blockquote{margin:0}
+.q .hd{font-size:clamp(40px,5.4vw,64px)}
+.tag{margin:10px 0 0;font-size:13px;letter-spacing:.08em;color:var(--mute)}
+.hs{position:relative;flex:1 1 220px;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+.pill{font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #4a4a4d;white-space:nowrap}
+.pill.run{border-color:var(--red);background:#2a0709;color:#fff}
+.pill.stop{border-color:var(--neg);color:var(--neg)}
+.pill.pause{border-color:#f2a516;color:#f2a516}
+.small{font-size:13px;color:var(--mute)}
+.notice{padding:12px 14px;border:1px solid var(--red);background:#1a0406;border-radius:10px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .notice[hidden]{display:none}
-.fig{position:relative;height:clamp(260px,34vw,380px);margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.row{display:flex;flex-wrap:wrap;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.chartp{flex:999 1 560px;padding:18px 18px 10px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px}
+.top .hd{font-size:52px}
+.fig{position:relative;height:clamp(220px,26vw,300px);margin-top:10px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
-svg text{font:13px "Red Hat Text",sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--panel);stroke-width:4px}
-.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px}
-.ch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.sw{width:14px;height:14px;border-radius:3px;flex:none}
-.pill{margin-left:auto;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
-.pill.run{border-color:var(--run);color:var(--run)}
-.pill.run::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--run);margin-right:6px;animation:pulse 1.6s infinite}
-.pill.stop{border-color:var(--bad);color:var(--bad)}
-.pill.pause{border-color:var(--warn);color:var(--warn)}
-@keyframes pulse{50%{opacity:.3}}
-@media(prefers-reduced-motion:reduce){.pill.run::before{animation:none}}
-.blurb{color:var(--mute);font-size:14px;margin:-8px 0 0}
-.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.big b{font:800 36px/1 "Red Hat Display",sans-serif;white-space:nowrap}
-.up{color:var(--run)}.dn{color:var(--bad)}
-.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 12px;margin:0}
-.kv dt{color:var(--mute);font-size:13px}
-.kv dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:99px}
-.prog{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-bottom:6px}
-.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
-button{font:700 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:#1a2758;color:var(--ink);cursor:pointer}
+.fig text{font:12px "JetBrains Mono",monospace;fill:#7a7a7e;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
+.lb{flex:1 1 300px;display:flex;flex-direction:column;gap:10px}
+.lbi{padding:10px 14px;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:0 12px;align-items:center}
+.lbi .av{grid-row:span 2}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px}
+.card{padding:16px;display:flex;flex-direction:column;gap:12px;border-top-width:3px}
+.ch{display:flex;align-items:center;gap:12px}
+.ch .hd{font-size:30px}
+.ch .pill{margin-left:auto}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.kv dt{font-size:12px;color:var(--mute)}
+.kv dd{margin:0;font-weight:600;white-space:nowrap}
+.prog{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-bottom:5px}
+.bar{height:6px;background:var(--line);border-radius:3px}
+.bar i{display:block;height:6px;border-radius:3px}
+.btns{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+button{font:500 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:7px;border:1px solid var(--line);background:#18181a;color:var(--ink);cursor:pointer}
 button:hover:not(:disabled){border-color:var(--mute)}
-button:focus-visible,input:focus-visible{outline:3px solid var(--run);outline-offset:2px}
-button.go{background:var(--run);border-color:var(--run);color:#06222a}
-button:disabled{opacity:.4;cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+button.go{background:#2a0709;border-color:var(--red)}
+.tr{margin-left:auto;background:transparent}
+.up{color:#fff}.dn{color:var(--neg)}.mu{color:var(--mute)}
+.tbl{padding:16px}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;color:var(--mute);font-weight:500;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
-td{padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-.toast{min-height:24px;color:var(--warn);font-size:14px;margin-top:10px}
-details{margin-top:18px;color:var(--mute)}
+th{text-align:left;color:var(--mute);font-weight:500;padding:8px;white-space:nowrap}
+td{padding:8px;border-top:1px solid #1c1c1e;white-space:nowrap}
+.r{text-align:right}
+.sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px}
+.toast{min-height:20px;margin:0;color:#f2a516;font-size:14px}
+details{color:var(--mute)}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .set{display:grid;grid-template-columns:minmax(0,1fr) 180px auto;gap:10px;align-items:end}
 label{font-size:13px;display:block}
-input{width:100%;font:16px "Red Hat Text",sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
-.small{font-size:13px;color:var(--mute)}
-@media(max-width:900px){.cards{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.set{grid-template-columns:minmax(0,1fr)}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}}
+input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+@media(max-width:600px){.hero{padding:24px 18px 18px;min-height:220px}.hs{align-items:flex-start}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.set{grid-template-columns:minmax(0,1fr)}.top .hd{font-size:44px}}
 </style>
 </head>
 <body>
-<section class="band"><div class="wrap">
-  <div class="top">
-    <div>
-      <h1 id="title">Kalshi bot desk</h1>
-      <p class="lede" id="finding">Loading the bots…</p>
+<div class="wrap">
+  <section class="hero">
+    <svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMax slice" class="sky" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050505"/><stop offset=".55" stop-color="#3a0609"/><stop offset="1" stop-color="#7a0b10"/></linearGradient><radialGradient id="moon" cx="80%" cy="30%" r="35%"><stop offset="0" stop-color="#e1121b" stop-opacity=".55"/><stop offset="1" stop-color="#e1121b" stop-opacity="0"/></radialGradient><linearGradient id="fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#050505" stop-opacity=".92"/><stop offset=".5" stop-color="#050505" stop-opacity=".55"/><stop offset="1" stop-color="#050505" stop-opacity="0"/></linearGradient></defs><rect width="1200" height="300" fill="url(#sky)"/><rect width="1200" height="300" fill="url(#moon)"/><circle cx="970" cy="122" r="62" fill="#e1121b" opacity=".92"/><circle cx="970" cy="122" r="80" fill="none" stroke="#e1121b" stroke-width="12" opacity=".16"/><path d="M0 300 V165 H43 V224 H105 V163 H156 V160 H214 V232 H279 V239 H345 V207 H403 V211 H466 V180 H506 V170 H568 V190 H626 V221 H694 V159 H736 V174 H773 V239 H825 V232 H895 V165 H933 V202 H963 V206 H992 V164 H1050 V186 H1102 V167 H1155 V223 H1211 V300 Z" fill="#2a0709" opacity="1"/><path d="M0 300 V228 H67 V193 H117 V201 H146 V254 H189 V246 H227 V200 H278 V212 H321 V247 H383 V229 H447 V233 H475 V225 H529 V211 H568 V251 H606 V204 H642 V244 H678 V260 H706 V233 H747 V239 H785 V220 H831 V191 H871 V234 H939 V235 H978 V222 H1030 V214 H1059 V239 H1113 V227 H1150 V218 H1182 V260 H1229 V300 Z" fill="#160304" opacity="1"/><rect x="926" y="274" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="1040" y="239" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="1048" y="275" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="381" y="227" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="621" y="233" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="1103" y="220" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="811" y="272" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="322" y="216" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="129" y="222" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="389" y="245" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="61" y="274" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="902" y="240" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="478" y="252" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="9" y="225" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="569" y="267" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="170" y="247" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="470" y="280" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="60" y="223" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="221" y="266" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="595" y="264" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="34" y="215" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="429" y="221" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="768" y="265" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="149" y="240" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="552" y="258" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="637" y="257" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="839" y="230" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="504" y="227" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="122" y="274" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="363" y="239" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="1042" y="239" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="268" y="268" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="785" y="229" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="861" y="242" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="552" y="253" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="431" y="238" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="1181" y="227" width="3" height="5" fill="#ff4a52" opacity="0.35"/><rect x="299" y="242" width="3" height="5" fill="#ff4a52" opacity="0.5"/><rect x="528" y="216" width="3" height="5" fill="#ff4a52" opacity="0.7"/><rect x="673" y="252" width="3" height="5" fill="#ff4a52" opacity="0.5"/><path d="M0 300 V241 H57 V263 H108 V269 H144 V259 H172 V251 H232 V275 H298 V245 H347 V236 H414 V234 H444 V270 H496 V234 H552 V270 H607 V265 H645 V273 H676 V248 H712 V276 H777 V230 H829 V262 H863 V237 H904 V234 H946 V275 H1000 V267 H1045 V263 H1098 V278 H1147 V235 H1187 V254 H1215 V300 Z" fill="#050505" opacity="1"/><g><path d="M1197 120 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M927 4 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M815 16 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M675 180 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M812 184 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M664 117 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M781 198 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M746 189 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M633 61 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M1192 217 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M695 -10 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M774 100 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M730 138 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M763 94 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M761 186 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M582 174 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M729 64 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M626 159 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M1177 -9 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M906 23 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M923 146 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M883 84 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M1043 80 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M822 1 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M926 196 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M1122 204 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M945 -6 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M607 82 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M761 50 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M1033 166 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M923 258 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M1033 45 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M936 141 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M1003 36 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M908 252 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M931 65 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M842 37 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M884 146 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M640 66 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M876 237 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M609 31 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M1106 197 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M803 166 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M1026 205 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M617 6 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M902 96 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M1137 57 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M983 44 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M1004 180 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M620 205 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M704 222 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M733 257 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M1059 152 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M840 139 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M973 65 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M946 81 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M1071 163 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.15"/><path d="M651 241 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M1087 247 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.22"/><path d="M624 172 l-7 22" stroke="#ff4a52" stroke-width="1" opacity="0.32"/><path d="M1088 0 L1066 34 L1082 38 L1050 92 L1072 96 L1040 150" fill="none" stroke="#ff4a52" stroke-width="2.2" opacity=".55" stroke-linejoin="round"/><path d="M1088 0 L1066 34 L1082 38 L1050 92 L1072 96 L1040 150" fill="none" stroke="#ff4a52" stroke-width="7" opacity=".12" stroke-linejoin="round"/>
+<rect x="840" y="206" width="320" height="94" fill="#050505"/><path d="M840 206 H1160" stroke="#a10d14" stroke-width="2.5"/><path d="M860 222 H1140 M860 242 H1140" stroke="#120203" stroke-width="2"/>
+<path d="M974 150 C1010 140 1052 148 1104 124 L1092 138 L1110 140 L1074 156 C1050 162 1030 164 1006 166 Z" fill="#050505" stroke="#e1121b" stroke-width="1.4"/>
+<path d="M976 157 C1016 160 1060 172 1112 160 L1098 172 L1114 178 C1080 184 1040 184 1004 177 Z" fill="#050505" stroke="#e1121b" stroke-width="1.2" opacity=".85"/>
+
+<g fill="#050505" stroke="#e1121b" stroke-width="1.8" stroke-linejoin="round">
+<path d="M1000 170 C1030 176 1056 188 1076 206 L1058 200 L1064 206 L1042 201 L1046 206 H1004 Z"/>
+<path d="M953 152 C942 162 938 180 941 197 L937 206 H1003 C1002 190 995 170 981 155 Z"/>
+<path d="M958 124 C946 125 940 137 943 148 C946 158 956 163 967 160 C978 157 983 146 980 136 C985 140 990 147 992 154 L1001 151 L992 145 C988 134 978 126 958 124 Z"/>
+<path d="M947 172 C940 184 936 196 933 206 H939 C941 197 945 188 951 180 Z"/>
+</g>
+
+<path d="M935 197 L909 280" stroke="#ffffff" stroke-width="14" opacity=".12" stroke-linecap="round"/><path d="M935 197 L909 280" stroke="#ffffff" stroke-width="7" opacity=".3" stroke-linecap="round"/><path d="M935 197 L909 280" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/><path d="M933 202 L911 274" stroke="#d9ecff" stroke-width="1" stroke-linecap="round"/><path d="M928 194 L943 199" stroke="#e1121b" stroke-width="3.5" stroke-linecap="round"/><path d="M935 197 L940 183" stroke="#050505" stroke-width="4.5" stroke-linecap="round"/><circle cx="938" cy="190" r="4.2" fill="#050505" stroke="#e1121b" stroke-width="1.4"/><path d="M948 146 C952 154 960 157 968 155" fill="none" stroke="#120203" stroke-width="3" stroke-linecap="round"/>
+<path d="M951 147 h5 M960 148 h5" stroke="#ff4a52" stroke-width="6" opacity=".3" stroke-linecap="round"/><path d="M951 147 h5 M960 148 h5" stroke="#ff3b44" stroke-width="2" stroke-linecap="round"/><circle cx="897" cy="138" r="1.5" fill="#ff6a3d" opacity="0.95"/><circle cx="1023" cy="184" r="1.5" fill="#ff6a3d" opacity="0.95"/><circle cx="1030" cy="147" r="2" fill="#ff6a3d" opacity="0.5"/><circle cx="885" cy="181" r="2" fill="#ff6a3d" opacity="0.75"/><circle cx="1046" cy="130" r="1.5" fill="#ff6a3d" opacity="0.75"/><circle cx="1136" cy="151" r="1.5" fill="#ff6a3d" opacity="0.75"/><circle cx="1056" cy="164" r="1.5" fill="#ff6a3d" opacity="0.5"/><circle cx="1110" cy="153" r="1.5" fill="#ff6a3d" opacity="0.95"/><circle cx="952" cy="195" r="1" fill="#ff6a3d" opacity="0.5"/><circle cx="1065" cy="182" r="1.5" fill="#ff6a3d" opacity="0.95"/><circle cx="920" cy="166" r="1" fill="#ff6a3d" opacity="0.95"/><circle cx="1144" cy="167" r="1.5" fill="#ff6a3d" opacity="0.95"/><circle cx="1018" cy="67" r="1" fill="#ff6a3d" opacity="0.5"/><circle cx="1105" cy="106" r="1" fill="#ff6a3d" opacity="0.95"/><circle cx="972" cy="70" r="1.5" fill="#ff6a3d" opacity="0.5"/><circle cx="964" cy="73" r="1" fill="#ff6a3d" opacity="0.5"/><circle cx="1042" cy="106" r="1.5" fill="#ff6a3d" opacity="0.5"/><circle cx="1160" cy="69" r="1.5" fill="#ff6a3d" opacity="0.75"/></g><rect width="1200" height="300" fill="url(#fade)"/></svg>
+    <div class="q">
+      <blockquote><p class="hd">Fall seven times,</p><p class="hd" style="color:var(--red)">stand up eight.</p></blockquote>
+      <p class="tag">BOT DESK &nbsp;|&nbsp; KALSHI BTC 15-MIN &nbsp;|&nbsp; PAPER</p>
     </div>
-    <div class="figs">
-      <div><b id="fTotal">–</b><span>Total P&amp;L, all bots</span></div>
-      <div><b id="fTrades">–</b><span>Trades closed</span></div>
-      <div><b id="fRun">–</b><span>Bots running</span></div>
-    </div>
-  </div>
+    <div class="hs"><span class="pill run num" id="fRun">● – running</span><span class="small" id="upd">Loading…</span></div>
+  </section>
   <div class="notice" id="notice" hidden><span id="noticeText"></span><button id="noticeBtn" class="go" hidden></button></div>
-  <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Running profit and loss of each bot over time"></svg></div>
-  <p class="small" id="upd" role="status" style="margin:10px 0 0">Loading…</p>
-</div></section>
-
-<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="row">
+    <section class="panel chartp">
+      <div class="top">
+        <div><div class="small">Total P&amp;L, all bots</div><p class="hd num" id="fTotal">–</p></div>
+        <p class="small" id="finding" style="max-width:46ch;margin:0">Loading the bots…</p>
+        <div style="margin-left:auto;text-align:right"><div class="small">Trades closed</div><div class="num" id="fTrades" style="font-size:22px;font-weight:800">–</div></div>
+      </div>
+      <div class="fig"><svg id="chart" role="img" aria-label="Running profit and loss of each bot over time"></svg></div>
+    </section>
+    <aside class="lb">
+      <h2 class="hd" style="font-size:22px">Leaderboard</h2>
+      <div id="lb" style="display:flex;flex-direction:column;gap:10px"></div>
+      <p class="panel small" id="pcheck" style="margin:0;padding:12px 14px" hidden></p>
+    </aside>
+  </div>
+  <p class="toast" id="toast" role="status"></p>
   <div class="cards" id="cards"></div>
-</div></section>
-
-<section class="band" style="padding-top:0"><div class="wrap">
-  <div class="ch"><h2 id="tTitle">Latest trades</h2><button id="tAll" hidden>Show all bots</button></div>
-  <p class="small" id="tNote">Newest first, all bots. Paper trades only.</p>
-  <div class="scroll"><table id="trades"><thead><tr><th>Time</th><th>Bot</th><th>Market</th><th>Side</th><th class="n">Size</th><th>Result</th><th class="n">P&amp;L</th></tr></thead><tbody></tbody></table></div>
-  <p class="small" style="margin-top:24px">Paper trading only: the bots record pretend trades against real Kalshi prices. No real money is used. This page is not financial advice.</p>
-</div></section>
+  <section class="panel tbl">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px"><h2 class="hd" id="tTitle" style="font-size:24px">Latest trades</h2><button id="tAll" hidden>Show all bots</button></div>
+    <p class="small" id="tNote" style="margin:0 0 6px">Newest first.</p>
+    <div class="scroll"><table id="trades"><thead><tr><th>Time</th><th>Bot</th><th>Market</th><th>Side</th><th class="r">Size</th><th>Result</th><th class="r">P&amp;L</th></tr></thead><tbody></tbody></table></div>
+  </section>
+  
+  <p class="small" style="margin:0">Paper trading only: pretend trades against real Kalshi prices. No real money is used. Not financial advice.</p>
+</div>
 
 <script type="module">
 {
+const MODE = "public";
+const SNAP = {};
+const DATA_URL = "https://raw.githubusercontent.com/Nishan0879/kalshi-bot-desk/data/data.json";
+const circ = (cx,cy,r) => `M${cx-r} ${cy} a${r} ${r} 0 1 0 ${2*r} 0 a${r} ${r} 0 1 0 ${-2*r} 0`;
 const BOTS = [
-  {id:"lockin", name:"Lock-In", script:"bot.py", data:".kalshi_lockin", stop:"STOP", color:"#f7e463", re:/(^|[\\\/\s"'])bot\.py\b/i, blurb:"Final 55 seconds · buys the near-certain side"},
-  {id:"momentum", name:"Momentum", script:"momentum_bot.py", data:".kalshi_momentum", stop:"STOP_MOMENTUM", color:"#e8452c", re:/momentum_bot\.py/i, blurb:"11 to 5 minutes left · follows the trend"},
-  {id:"value", name:"Late Value", script:"value_bot.py", data:".kalshi_value", stop:"STOP_VALUE", color:"#7d8cff", re:/value_bot\.py/i, blurb:"5 to 1 minutes left · buys the mispriced side"}
+  {id:"lockin", name:"Lock-In", script:"bot.py", data:".kalshi_lockin", stop:"STOP", color:"#e1121b", re:/(^|[\\\/\s"'])bot\.py\b/i, blurb:"Final 55 seconds · buys the near-certain side",
+   visor:"M15 24 H49 L46 30 H18 Z", glint:"M20 26.5 h6", chest:"M30 50 h4 v4 h-4 z M28 52 h-3 M36 52 h3"},
+  {id:"momentum", name:"Momentum", script:"momentum_bot.py", data:".kalshi_momentum", stop:"STOP_MOMENTUM", color:"#f2a516", re:/momentum_bot\.py/i, blurb:"11 to 5 minutes left · follows the trend",
+   visor:"M14 21 L32 29 L50 21 L48 27 L32 35 L16 27 Z", glint:"M18 24 l5 2.2", chest:"M32 49 L36 55 H28 Z"},
+  {id:"value", name:"Late Value", script:"value_bot.py", data:".kalshi_value", stop:"STOP_VALUE", color:"#2f6bff", re:/value_bot\.py/i, blurb:"5 to 1 minutes left · buys the mispriced side",
+   visor: circ(24,27,5.2)+" "+circ(40,27,5.2)+" M29 26 h6 v2 h-6 Z", glint:"M21.5 25 l2 -1.5 M37.5 25 l2 -1.5", chest:"M32 48.5 L35.5 52 L32 55.5 L28.5 52 Z"}
 ];
 const GOAL = 300;
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
 const store = {get(k,d){try{return localStorage.getItem(k) ?? d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let D = null, live = false, home = "", busy = false, filter = null, updated = null;
+const S = {}; BOTS.forEach(b => S[b.id] = {data:null, procs:[], paused:false, last:null, status:"unknown"});
 
-let D = null, live = false, home = "", busy = false, filter = null;
-const S = {};
-BOTS.forEach(b => S[b.id] = {data:null, procs:[], paused:false, last:null, status:"unknown"});
+const mech = (b, size) => `<svg width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true" style="flex:none"><ellipse cx="32" cy="61.5" rx="22" ry="2.5" fill="#000" opacity=".6"/><path d="M5 60 L13 47 L24 45 H40 L51 47 L59 60 Z" fill="#141416" stroke="#2c2c2f"/><path d="M13 47 L24 45 M51 47 L40 45 M8 56 L15 49 M56 56 L49 49" stroke="${b.color}" stroke-width="1.6" stroke-linecap="round"/><path d="${b.chest}" fill="${b.color}"/><rect x="26" y="42" width="12" height="6" fill="#0c0c0d"/><path d="M17 7 H47 L54 20 L52 38 L41 47 H23 L12 38 L10 20 Z" fill="#202023" stroke="#38383c" stroke-width="1.2" stroke-linejoin="round"/><path d="M18 9 H46 L51 18 H13 Z" fill="#2c2c30"/><path d="M41 10 L37 17" stroke="#4a4a4e" stroke-width="1.2" stroke-linecap="round"/><path d="M10 20 L6 23 V33 L11 36 Z M54 20 L58 23 V33 L53 36 Z" fill="#18181a" stroke="#38383c"/><path d="M7 26 h3 M7 29.5 h3 M54 26 h3 M54 29.5 h3" stroke="${b.color}" stroke-width="1.4" stroke-linecap="round" opacity=".85"/><path d="${b.visor}" fill="none" stroke="${b.color}" stroke-width="5" stroke-linejoin="round" opacity=".28"/><path d="${b.visor}" fill="${b.color}"/><path d="${b.glint}" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".9"/><path d="M25 39.5 h14 M26.5 42.5 h11" stroke="#3a3a3e" stroke-width="1.6" stroke-linecap="round"/></svg>`;
 
 function toast(t){ $("#toast").textContent = t; }
-function notice(text, btnText, fn){
-  $("#notice").hidden = !text; $("#noticeText").textContent = text || "";
-  const b = $("#noticeBtn"); b.hidden = !btnText; b.textContent = btnText || ""; b.onclick = fn || null;
-}
+function notice(text, btnText, fn){ $("#notice").hidden = !text; $("#noticeText").textContent = text || ""; const b = $("#noticeBtn"); b.hidden = !btnText; b.textContent = btnText || ""; b.onclick = fn || null; }
 
 function stats(d){
-  const tr = (d && d.trades) || [];
-  const done = tr.filter(t => t.pnl !== null && t.pnl !== undefined);
+  const tr = (d && d.trades) || [], done = tr.filter(t => t.pnl !== null && t.pnl !== undefined);
   const wins = done.filter(t => t.pnl > 0), losses = done.filter(t => t.pnl <= 0);
   const pnl = done.reduce((a,t) => a + t.pnl, 0);
   const avgW = wins.length ? wins.reduce((a,t)=>a+t.pnl,0)/wins.length : 0;
   const avgL = losses.length ? -losses.reduce((a,t)=>a+t.pnl,0)/losses.length : 0;
-  const be = avgW && avgL ? avgL/(avgW+avgL) : null;
   const start = (d && d.start) || 100;
   return {tr, done, wins:wins.length, losses:losses.length, open:tr.length-done.length, pnl, pct:pnl/start*100,
-          bank: (d && typeof d.bankroll === "number") ? d.bankroll : start + pnl, avgW, avgL, be, wr: done.length ? wins.length/done.length : null};
+    bank:(d && typeof d.bankroll === "number") ? d.bankroll : start + pnl, avgW, avgL, be: avgW && avgL ? avgL/(avgW+avgL) : null, wr: done.length ? wins.length/done.length : null};
 }
-
-function curve(d){
-  const pts = []; let v = 0;
-  for (const t of (d?.trades || [])) {
-    if (t.pnl === null || t.pnl === undefined) continue;
-    const x = Date.parse(t.ts); if (!pts.length) pts.push({x, v:0});
-    v += t.pnl; pts.push({x, v});
-  }
-  return pts;
-}
-
-function ticks(a, b, n){
-  const span = (b - a) || 1, raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
-  const st = [1,2,2.5,5,10].map(x => x*mag).find(x => x >= raw);
-  const out = []; for (let v = Math.ceil(a/st)*st; v <= b + 1e-9; v += st) out.push(+v.toFixed(6));
-  return out;
-}
+function curve(d){ const pts=[]; let v=0; for (const t of (d?.trades||[])) { if (t.pnl===null||t.pnl===undefined) continue; const x=Date.parse(t.ts); if(!pts.length) pts.push({x,v:0}); v+=t.pnl; pts.push({x,v}); } return pts; }
+function ticks(a,b,n){ const span=(b-a)||1, raw=span/n, mag=10**Math.floor(Math.log10(raw)); const st=[1,2,2.5,5,10].map(x=>x*mag).find(x=>x>=raw); const out=[]; for(let v=Math.ceil(a/st)*st; v<=b+1e-9; v+=st) out.push(+v.toFixed(6)); return out; }
 
 const chart = $("#chart");
 function draw(){
   const W = chart.clientWidth, H = chart.clientHeight; if (!W || !H) return;
   const ser = BOTS.map(b => ({b, p: curve(S[b.id].data)})).filter(s => s.p.length);
   if (!ser.length){ chart.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle">No closed trades yet</text>`; return; }
-  const now = live ? Date.now() : Math.max(...ser.flatMap(s => s.p.map(q => q.x)));
   const xs = ser.flatMap(s => s.p.map(q => q.x)), vs = ser.flatMap(s => s.p.map(q => q.v));
+  const now = live && MODE === "app" ? Date.now() : Math.max(updated || 0, ...xs);
   const x0 = Math.min(...xs), x1 = Math.max(now, x0 + 3600e3);
-  let v0 = Math.min(0, ...vs), v1 = Math.max(0, ...vs); const pad = (v1 - v0) * .08 || 1; v0 -= pad; v1 += pad;
-  const narrow = W < 520, m = {l:54, r: narrow ? 74 : 150, t:18, b:30};
-  const X = x => m.l + (x - x0) / (x1 - x0) * (W - m.l - m.r);
-  const Y = v => m.t + (v1 - v) / (v1 - v0) * (H - m.t - m.b);
+  let v0 = Math.min(0,...vs), v1 = Math.max(0,...vs); const pad = (v1-v0)*.1 || 1; v0 -= pad; v1 += pad;
+  const narrow = W < 520, m = {l:52, r: narrow ? 70 : 140, t:14, b:26};
+  const X = x => m.l + (x-x0)/(x1-x0)*(W-m.l-m.r), Y = v => m.t + (v1-v)/(v1-v0)*(H-m.t-m.b);
   let g = "";
-  for (const v of ticks(v0, v1, narrow ? 3 : 5)) g += `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#26346b" ${v===0?'stroke-width="2" stroke="#3b4fd8"':''}/><text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v<0?"−":""}$${Math.abs(v)}</text>`;
-  const hrs = (x1 - x0) / 3600e3, step = hrs > 72 ? 24 : hrs > 30 ? 12 : hrs > 12 ? (narrow?6:3) : (narrow?2:1);
-  const first = new Date(x0); first.setMinutes(0,0,0);
-  for (let t = first.getTime() + 3600e3; t < x1; t += 3600e3) {
-    const d = new Date(t); if ((d.getHours() % step) !== 0) continue;
-    const lab = step >= 12 ? d.toLocaleDateString([], {month:"short", day:"numeric"}) + (step === 12 ? " " + d.toLocaleTimeString([], {hour:"numeric"}) : "") : d.toLocaleTimeString([], {hour:"numeric"});
-    g += `<text x="${X(t)}" y="${H-8}" text-anchor="middle">${esc(lab)}</text>`;
-  }
+  for (const v of ticks(v0, v1, narrow?3:5)) g += v === 0 ? `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(0)}" y2="${Y(0)}" stroke="#3a3a3d" stroke-width="1.5" stroke-dasharray="4 4"/>` : `<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#1c1c1e"/>`, g += `<text x="${m.l-8}" y="${Y(v)+4}" text-anchor="end">${v<0?"−":"+"}$${Math.abs(v)}</text>`;
+  const hrs = (x1-x0)/3600e3, step = hrs > 72 ? 24 : hrs > 30 ? 12 : hrs > 12 ? (narrow?6:3) : (narrow?2:1);
+  const f = new Date(x0); f.setMinutes(0,0,0);
+  for (let t = f.getTime()+3600e3; t < x1; t += 3600e3) { const d = new Date(t); if (d.getHours() % step) continue;
+    const lab = step >= 12 ? d.toLocaleDateString([], {month:"short", day:"numeric"}) : d.toLocaleTimeString([], {hour:"numeric"});
+    g += `<text x="${X(t)}" y="${H-6}" text-anchor="middle">${esc(lab)}</text>`; }
   const ends = [];
-  for (const s of ser) {
-    let d = `M${X(s.p[0].x)},${Y(0)}`;
-    s.p.forEach((q,i) => { if (i) d += `H${X(q.x)}V${Y(q.v)}`; });
-    const last = s.p[s.p.length-1]; d += `H${X(now)}`;
-    g += `<path d="${d}" fill="none" stroke="${s.b.color}" stroke-width="${s.b.id==="lockin"?3:2.2}" stroke-linejoin="round"/>`;
-    ends.push({y: Y(last.v), b: s.b, v: last.v});
-  }
-  ends.sort((a,b) => a.y - b.y);
-  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i-1].y < 18) ends[i].y = ends[i-1].y + 18;
-  for (const e of ends) g += `<text x="${W-m.r+8}" y="${e.y+4}" style="fill:${e.b.color};font-weight:700">${esc(narrow ? money(e.v) : e.b.name + " " + money(e.v))}</text>`;
+  for (const s of ser) { let d = `M${X(s.p[0].x)},${Y(0)}`; s.p.forEach((q,i) => { if (i) d += `H${X(q.x)}V${Y(q.v)}`; }); const last = s.p[s.p.length-1]; d += `H${X(now)}`;
+    g += `<path d="${d}" fill="none" stroke="${s.b.color}" stroke-width="${s.b.id==="lockin"?3:2}" stroke-linejoin="round"/><circle cx="${X(now)}" cy="${Y(last.v)}" r="4" fill="${s.b.color}"/>`;
+    ends.push({y: Y(last.v), b: s.b, v: last.v}); }
+  ends.sort((a,b) => a.y - b.y); for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i-1].y < 18) ends[i].y = ends[i-1].y + 18;
+  for (const e of ends) g += `<text x="${W-m.r+10}" y="${e.y+4}" style="fill:${e.b.color};font-weight:600">${esc(narrow ? money(e.v) : e.b.name + " " + money(e.v))}</text>`;
   chart.innerHTML = g;
 }
 const ro = new ResizeObserver(draw); ro.observe(chart);
 
+function pillFor(r){
+  if (!live) return `<span class="pill num">${MODE==="app"?"PREVIEW":"NO DATA"}</span>`;
+  if (r.status === "running") return `<span class="pill run num">● RUNNING</span>`;
+  if (r.status === "paused") return `<span class="pill pause num">PAUSED</span>`;
+  return `<span class="pill stop num">STOPPED</span>`;
+}
 function render(){
-  const st = BOTS.map(b => ({b, s: stats(S[b.id].data)}));
+  const st = BOTS.map(b => ({b, s: stats(S[b.id].data), r: S[b.id]}));
   const tot = st.reduce((a,x) => a + x.s.pnl, 0), n = st.reduce((a,x) => a + x.s.done.length, 0);
-  $("#fTotal").textContent = money(tot); $("#fTotal").className = tot >= 0 ? "up" : "dn";
+  $("#fTotal").textContent = money(tot); $("#fTotal").className = "hd num " + (tot >= 0 ? "up" : "dn");
   $("#fTrades").textContent = n;
-  $("#fRun").textContent = live ? `${BOTS.filter(b => S[b.id].status === "running" || S[b.id].status === "paused").length} of 3` : "–";
-  const ranked = st.filter(x => x.s.done.length).sort((a,b) => b.s.pnl - a.s.pnl);
-  if (ranked.length) {
-    const lead = ranked[0], worst = ranked[ranked.length-1];
+  const running = BOTS.filter(b => ["running","paused"].includes(S[b.id].status)).length;
+  $("#fRun").textContent = live ? `● ${running} / 3 running` : "● – running";
+  const ranked = [...st].sort((a,b) => b.s.pnl - a.s.pnl);
+  const withT = ranked.filter(x => x.s.done.length);
+  if (withT.length) { const lead = withT[0], worst = withT[withT.length-1];
     let f = `${lead.b.name} leads with ${money(lead.s.pnl)} over ${lead.s.done.length} trades` + (lead.s.losses ? `, ${lead.s.losses} lost.` : ", no losses yet.");
     if (worst !== lead) f += ` ${worst.b.name} is at ${money(worst.s.pnl)}.`;
-    $("#title").textContent = `${lead.b.name} is ahead`;
-    $("#finding").textContent = f + " Each bot needs 300 trades before the numbers mean much.";
-  }
-  $("#cards").innerHTML = st.map(({b, s}) => {
-    const r = S[b.id];
-    const pill = !live ? `<span class="pill">No data</span>` : r.status === "running" ? `<span class="pill run">Running</span>` : r.status === "paused" ? `<span class="pill pause">Paused</span>` : `<span class="pill stop">Stopped</span>`;
-    const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null;
-    const pr = Math.min(100, s.done.length / GOAL * 100);
-    return `<article class="card" data-id="${b.id}">
-      <div class="ch"><span class="sw" style="background:${b.color}"></span><h2>${esc(b.name)}</h2>${pill}</div>
-      <p class="blurb">${esc(b.blurb)}</p>
-      <div class="big" title="Cash after open trades"><b>$${s.bank.toFixed(2)}</b><span class="${s.pnl>=0?"up":"dn"}">${money(s.pnl)} · ${s.pct>=0?"+":"−"}${Math.abs(s.pct).toFixed(1)}%</span></div>
+    $("#finding").textContent = f + " Each bot needs 300 trades before the numbers mean much."; }
+  $("#lb").innerHTML = ranked.map(({b, s}) => `<div class="panel lbi"><span class="av">${mech(b,40)}</span><span style="font-weight:600">${esc(b.name)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}" style="font-weight:800;font-size:18px">${s.done.length?money(s.pnl):"$0.00"}</span><span class="small">${s.wins} W · ${s.losses} L${s.open?` · ${s.open} open`:""}</span><span class="num small">$${s.bank.toFixed(2)}</span></div>`).join("");
+  const w = S.lockin.data?.windows; $("#pcheck").hidden = !w;
+  if (w) $("#pcheck").textContent = `Price check: our BTC average matched Kalshi's result in ${w.agree} / ${w.n} windows.`;
+  $("#cards").innerHTML = st.map(({b, s, r}) => {
+    const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null, pr = Math.min(100, s.done.length / GOAL * 100);
+    const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}` : "";
+    return `<article class="panel card" data-id="${b.id}" style="border-top-color:${b.color}">
+      <div class="ch">${mech(b,64)}<h2 class="hd">${esc(b.name)}</h2>${pillFor(r)}</div>
+      <p class="small" style="margin:-6px 0 0">${esc(b.blurb)}</p>
+      <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="hd num" style="font-size:40px">$${s.bank.toFixed(2)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}">${money(s.pnl)} · ${s.pct>=0?"+":"−"}${Math.abs(s.pct).toFixed(1)}%</span></div>
       <dl class="kv">
-        <div><dt>Closed / open</dt><dd>${s.done.length} / ${s.open}</dd></div>
-        <div><dt>Win rate</dt><dd>${s.wr===null?"–":(s.wr*100).toFixed(1)+"%"}</dd></div>
-        <div><dt>Losses</dt><dd>${s.losses}</dd></div>
-        <div><dt>Avg win</dt><dd>${s.wins?"$"+s.avgW.toFixed(2):"–"}</dd></div>
-        <div><dt>Avg loss</dt><dd>${s.losses?"−$"+s.avgL.toFixed(2):"–"}</dd></div>
-        <div><dt>Break-even win rate</dt><dd>${s.be===null?"–":(s.be*100).toFixed(0)+"%"}</dd></div>
+        <div><dt>Closed / open</dt><dd class="num">${s.done.length} / ${s.open}</dd></div>
+        <div><dt>Win rate</dt><dd class="num">${s.wr===null?"–":(s.wr*100).toFixed(1)+"%"}</dd></div>
+        <div><dt>Losses</dt><dd class="num">${s.losses}</dd></div>
+        <div><dt>Avg win</dt><dd class="num">${s.wins?"$"+s.avgW.toFixed(2):"–"}</dd></div>
+        <div><dt>Avg loss</dt><dd class="num">${s.losses?"−$"+s.avgL.toFixed(2):"–"}</dd></div>
+        <div><dt>Break-even win rate</dt><dd class="num">${s.be===null?"–":(s.be*100).toFixed(0)+"%"}</dd></div>
       </dl>
-      ${b.id==="lockin" && S.lockin.data?.windows ? `<p class="small" style="margin:0">Price check: matched Kalshi in ${S.lockin.data.windows.agree} of ${S.lockin.data.windows.n} windows.</p>` : ""}
-      <div><div class="prog"><span>Progress to ${GOAL} trades</span><span>${s.done.length} / ${GOAL}</span></div><div class="bar"><i style="width:${pr}%;background:${b.color}"></i></div></div>
-      <p class="small" style="margin:0">${live ? (ago===null ? "Not started yet." : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} before the update.`) : ""}</p>
-      <div class="btns">
-        <button data-act="trades" aria-pressed="${filter===b.id}" ${filter===b.id?'style="border-color:'+b.color+'"':""}>Trades (${s.tr.length})</button>
-      </div>
+      <div><div class="prog"><span>To ${GOAL} trades</span><span class="num">${s.done.length} / ${GOAL}</span></div><div class="bar"><i style="width:${pr}%;background:${b.color}"></i></div></div>
+      <p class="small" style="margin:0">${live ? (ago===null ? "Not started yet." : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} ago.`) : (MODE==="app" ? "Install the app to see live status." : "")}</p>
+      <div class="btns">${act}<button class="tr" data-act="trades" aria-pressed="${filter===b.id}" style="border-color:${b.color};color:${filter===b.id?"#fff":b.color}${filter===b.id?";background:"+b.color:""}">Trades (${s.tr.length})</button></div>
     </article>`;
   }).join("");
   const fb = BOTS.find(b => b.id === filter);
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
-  $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades";
-  $("#tAll").hidden = !fb;
+  $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades"; $("#tAll").hidden = !fb;
   if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
-  else $("#tNote").textContent = "Newest first, all bots, last 25. Paper trades only.";
+  else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
-    const open = t.pnl === null || t.pnl === undefined;
-    const res = open ? "Open" : t.result === "sold" ? "Sold" : t.pnl > 0 ? "Won" : "Lost";
-    const d = new Date(t.ts);
-    return `<tr><td>${esc(d.toLocaleDateString([], {month:"short", day:"numeric"}) + " " + d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}</td>
-      <td><span class="sw" style="display:inline-block;vertical-align:-2px;margin-right:6px;background:${b.color}"></span>${esc(b.name)}</td>
-      <td>${esc(String(t.ticker).slice(-12))}</td><td>${esc(String(t.side).toUpperCase())}</td>
-      <td class="n">${esc(t.count)} @ ${esc(Number(t.price).toFixed(2))}</td><td>${res}</td>
-      <td class="n ${open?"":t.pnl>0?"up":"dn"}">${open ? "–" : esc(money(t.pnl))}</td></tr>`;
+    const open = t.pnl === null || t.pnl === undefined, res = open ? "Open" : t.result === "sold" ? "Sold" : t.pnl > 0 ? "Won" : "Lost", d = new Date(t.ts);
+    return `<tr><td class="num">${esc(d.toLocaleDateString([], {month:"short", day:"numeric"}) + " " + d.toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}))}</td><td><span class="sw" style="background:${b.color}"></span>${esc(b.name)}</td><td class="num">${esc(String(t.ticker).slice(-12))}</td><td class="num">${esc(String(t.side).toUpperCase())}</td><td class="num r">${esc(t.count)} @ ${esc(Number(t.price).toFixed(2))}</td><td>${res}</td><td class="num r ${open?"mu":t.pnl>0?"up":"dn"}">${open ? "–" : esc(money(t.pnl))}</td></tr>`;
   }).join("") : `<tr><td colspan="7">No trades yet.</td></tr>`;
   draw();
 }
 
-
-const DATA_URL = "https://raw.githubusercontent.com/Nishan0879/kalshi-bot-desk/data/data.json";
 $("#cards").addEventListener("click", e => {
-  const btn = e.target.closest("button[data-act]"); if (!btn) return;
+  const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
   const id = btn.closest(".card").dataset.id;
-  if (btn.dataset.act === "trades") { filter = filter === id ? null : id; render(); if (filter) $("#tTitle").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); }
+  if (btn.dataset.act === "trades") { filter = filter === id ? null : id; render(); if (filter) $("#tTitle").scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); return; }
+  act(id, btn.dataset.act);
 });
 $("#tAll").onclick = () => { filter = null; render(); };
 
-let updated = null;
-async function load(){
+/* ---------- public mode: read data.json from GitHub ---------- */
+async function loadPublic(){
   try {
-    const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache: "no-store"});
-    if (!r.ok) throw new Error("HTTP " + r.status);
-    const j = await r.json();
-    updated = Date.parse(j.updated_at);
-    for (const b of BOTS) {
-      const d = j.bots?.[b.id] || {trades: [], start: 100};
-      S[b.id].data = d;
-      S[b.id].status = d.status || "stopped";
-      S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null;
-      S[b.id].procs = d.status === "running" || d.status === "paused" ? [1] : [];
-    }
-    live = true;
-    tick();
-  } catch(e) {
-    if (!updated) notice("Could not load the bot data yet. The page tries again every minute.");
-  }
+    const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json(); updated = Date.parse(j.updated_at);
+    for (const b of BOTS) { const d = j.bots?.[b.id] || {trades:[], start:100}; S[b.id].data = d; S[b.id].status = d.status || "stopped"; S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null; }
+    live = true; tickPublic();
+  } catch(e) { if (!updated) notice("Could not load the bot data yet. The page tries again every minute."); }
 }
-function tick(){
+function tickPublic(){
   if (!updated) return;
-  const mins = Math.round((Date.now() - updated) / 60000);
-  const when = new Date(updated).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
+  const mins = Math.round((Date.now() - updated) / 60000), when = new Date(updated).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
   notice(mins > 20 ? `Last update ${when} (${mins} min ago). The bots' computer may be off, so this data may be old.` : "");
-  $("#upd").textContent = `Updated ${when} · refreshes every 5 minutes`;
-  render();
+  $("#upd").textContent = `Updated ${when} · every 5 min`; render();
 }
-load(); setInterval(load, 60000); setInterval(tick, 30000);
+
+/* ---------- app mode: desktop app reads files and runs bots ---------- */
+const folder = () => $("#sFolder")?.value.trim() || "";
+const py = () => $("#sPy")?.value.trim() || "python";
+function enc(s){ let b = ""; for (const ch of s){ const c = ch.charCodeAt(0); b += String.fromCharCode(c & 255, c >> 8); } return btoa(b); }
+async function readText(p){ try { return await D.fs.readFile(p, "utf8"); } catch(e){ return null; } }
+async function processes(){
+  const ps = "Get-CimInstance Win32_Process -Filter \"Name LIKE 'python%' OR Name='py.exe'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress";
+  const r = await D.childProcess.exec("powershell -NoProfile -NonInteractive -EncodedCommand " + enc(ps), {timeout:20000});
+  const out = (r.stdout || "").trim(); if (!out) return []; const j = JSON.parse(out); return Array.isArray(j) ? j : [j];
+}
+async function refresh(){
+  if (busy) return; busy = true;
+  try {
+    let procs = null; try { procs = await processes(); } catch(e) { toast("Could not list running bots: " + e.message); }
+    for (const b of BOTS) {
+      const r = S[b.id], dir = `~/${b.data}/`, txt = await readText(dir + "state.json");
+      if (txt) { try { const j = JSON.parse(txt); r.data = {bankroll: j.bankroll, start: 100, trades: j.trades}; } catch(e){} } else r.data = {trades: [], start: 100};
+      if (b.id === "lockin") { const w = await readText(dir + "windows.csv"); if (w) { const L = w.trim().split(/\r?\n/), i = L[0].split(",").indexOf("agree"); r.data.windows = {n: L.length-1, agree: L.slice(1).filter(x => x.split(",")[i] === "True").length}; } }
+      try { r.last = (await D.fs.stat(dir + "decisions.csv")).mtimeMs; } catch(e) { r.last = null; }
+      try { r.paused = await D.fs.exists(folder() + "\\" + b.stop); } catch(e) { r.paused = false; }
+      if (procs) { r.procs = procs.filter(p => b.re.test(p.CommandLine || "")); r.status = r.procs.length ? (r.paused ? "paused" : "running") : "stopped"; }
+    }
+    $("#upd").textContent = "Updated " + new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) + " · every 10 s";
+    render();
+  } finally { busy = false; }
+}
+function safeFolder(){ const f = folder();
+  if (!f || /["&|<>^]/.test(f)) { toast("Check the bot folder in Settings."); return null; }
+  if (!/^[\w.\- ]+$/.test(py())) { toast("Check the Python command in Settings."); return null; } return f; }
+async function start(b){ const f = safeFolder(); if (!f) return;
+  if (!(await D.fs.exists(f + "\\" + b.script).catch(() => false))) { toast(`${b.script} is not in ${f}. Check the bot folder in Settings.`); return; }
+  await D.childProcess.exec(`start "${b.name} bot" /D "${f}" cmd /k ${py()} ${b.script} run`); toast(`${b.name} started in its own terminal window.`); }
+async function stop(b){ for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
+async function act(id, a){
+  const b = BOTS.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
+  try {
+    if (a === "start") await start(b);
+    if (a === "stop") await stop(b);
+    if (a === "restart") { await stop(b); await new Promise(r => setTimeout(r, 1500)); await start(b); toast(`${b.name} restarted with the latest code.`); }
+    if (a === "resume") { const f = safeFolder(); if (f) { await D.childProcess.exec(`cd /d "${f}" && ${py()} ${b.script} go`); toast(`${b.name} can trade again.`); } }
+  } catch(e) { toast(`${b.name}: ${e.message}`); }
+  setTimeout(refresh, 2500);
+}
+function icon(){
+  const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
+  x.fillStyle = "#050505"; x.beginPath(); x.roundRect(8, 8, 240, 240, 48); x.fill();
+  x.fillStyle = "#e1121b"; x.beginPath(); x.arc(128, 118, 74, 0, Math.PI*2); x.fill();
+  x.fillStyle = "#050505"; x.beginPath(); x.moveTo(70,200); x.lineTo(96,150); x.lineTo(112,140); x.bezierCurveTo(98,110,118,86,140,92); x.bezierCurveTo(166,100,168,134,150,146); x.lineTo(176,170); x.lineTo(196,200); x.closePath(); x.fill();
+  x.strokeStyle = "#ff3b44"; x.lineWidth = 6; x.lineCap = "round"; x.beginPath(); x.moveTo(118,124); x.lineTo(132,124); x.stroke();
+  x.fillStyle = "#050505"; x.fillRect(8, 196, 240, 52);
+  return c.toDataURL("image/png");
+}
+async function goLive(){
+  live = true; notice("");
+  try { home = await D.os.homedir(); } catch(e) {}
+  $("#sFolder").value = store.get("botdesk.folder", home ? home + "\\OneDrive\\Desktop\\kalshi15bot" : "");
+  $("#sPy").value = store.get("botdesk.py", "python");
+  $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); toast("Settings saved."); refresh(); };
+  await refresh(); setInterval(refresh, 10000);
+}
+async function bootApp(){
+  BOTS.forEach(b => S[b.id].data = SNAP[b.id]); $("#upd").textContent = "Preview"; render();
+  D = window.claude?.use ? await window.claude.use("desktop").catch(() => null) : null;
+  if (!D?.fs) {
+    const can = D?.install ? await D.install.state().catch(() => "unavailable") : "unavailable";
+    if (can === "available") notice("Preview with saved data. Install this as a Windows app to see your bots live and start or stop them.", "Install as app", () => D.install.request().catch(e => toast(e.message)));
+    else notice("Preview with saved data. Live status and Start/Stop work only in the installed desktop app.");
+    return;
+  }
+  D.app.dock.setIcon(icon()).catch(() => {});
+  D.window.setOptions({width: 1180, height: 860, minWidth: 420, minHeight: 520, backgroundColor: "#050505"}).catch(() => {});
+  const state = await D.permissions.state("full-access").catch(() => "unavailable");
+  if (state === "granted") return goLive();
+  if (state === "unavailable") { notice("This app needs file and program access to read your bots, and it is not available right now. Try reopening the app."); return; }
+  notice("Showing a saved preview. Allow access so the app can read your bots and start or stop them.", state === "denied" ? "Open permissions" : "Connect to my bots", async () => {
+    try { if (state === "denied") await D.permissions.manage(); else await D.permissions.request(["full-access"]);
+      if ((await D.permissions.state("full-access")) === "granted") goLive(); else toast("Access was not allowed, so the app stays in preview."); } catch(e) { toast(e.message); }
+  });
+}
+if (MODE === "app") bootApp(); else { render(); loadPublic(); setInterval(loadPublic, 60000); setInterval(tickPublic, 30000); }
 }
 </script>
 </body>
