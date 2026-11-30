@@ -631,15 +631,15 @@ async function loadPublic(){
   try {
     const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error("HTTP " + r.status);
     const j = await r.json(); updated = Date.parse(j.updated_at);
-    for (const b of BOTS) { const d = j.bots?.[b.id] || {trades:[], start:100}; S[b.id].data = d; S[b.id].status = d.status || "stopped"; S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null; LIVE[b.id] = d.live || null; }
-    live = true; tickPublic(); paintLive();
+    for (const b of BOTS) { const d = j.bots?.[b.id] || {trades:[], start:100}; S[b.id].data = d; S[b.id].status = d.status || "stopped"; S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null; }
+    live = true; tickPublic();
   } catch(e) { if (!updated) notice("Could not load the bot data yet. The page tries again every minute."); }
 }
 function tickPublic(){
   if (!updated) return;
   const mins = Math.round((Date.now() - updated) / 60000), when = new Date(updated).toLocaleString([], {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"});
   notice(mins > 20 ? `Last update ${when} (${mins} min ago). The bots' computer may be off, so this data may be old.` : "");
-  $("#upd").textContent = `Updated ${when} · every 5 min, 30 s in trades`; render();
+  $("#upd").textContent = `Updated ${when} · every 5 min`; render();
 }
 
 /* ---------- terminal panel: shows each bot's bot.log ---------- */
@@ -809,7 +809,7 @@ $("#refreshBtn").onclick = async () => {
   try { if (MODE === "app") { if (live) { await refresh(); await pollLive(); } else toast("Not connected to the bots yet."); } else await loadPublic(); }
   finally { setTimeout(() => b.classList.remove("spin"), 400); }
 };
-if (MODE === "app") bootApp(); else { render(); loadPublic(); setInterval(loadPublic, 20000); setInterval(tickPublic, 30000); setInterval(paintLive, 1000); }
+if (MODE === "app") bootApp(); else { render(); loadPublic(); setInterval(loadPublic, 60000); setInterval(tickPublic, 30000); }
 }
 </script>
 </body>
