@@ -329,7 +329,7 @@ function render(){
       ${calRow(b, r)}
       <p class="win" data-id="${b.id}"></p>
       <div><div class="prog"><span>To ${GOAL} trades</span><span class="num">${s.done.length} / ${GOAL}</span></div><div class="bar"><i style="width:${pr}%;background:${b.color}"></i></div></div>
-      <p class="small" style="margin:0">${live ? (ago===null ? "Not started yet." : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} ago.`) : (MODE==="app" ? "Install the app to see live status." : "")}</p>
+      <p class="small" style="margin:0">${live ? (ago===null ? (r.status === "running" ? "Running · no market check yet." : "Not started yet.") : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} ago.`) : (MODE==="app" ? "Install the app to see live status." : "")}</p>
       <div class="btns">${act}<button class="tr" data-act="trades" aria-pressed="${filter===b.id}" style="border-color:${b.color};color:${filter===b.id?"#fff":b.color}${filter===b.id?";background:"+b.color:""}">Trades (${s.tr.length})</button></div>
     </article>`;
   }).join("");
@@ -568,7 +568,9 @@ function clock(){
     if (!card || !p) continue;
     const hot = left <= hi && left >= lo && S[b.id].status !== "stopped" && S[b.id].status !== "paused";
     card.classList.toggle("hot", hot);
-    p.textContent = hot ? `Trading window open · ${mmss(left - lo)} left` : `Next trading window in ${mmss(left > hi ? left - hi : left + 900 - hi)}`;
+    const st = S[b.id].status;
+    p.textContent = live && st === "stopped" ? "Not running · no trades until it starts" : live && st === "paused" ? "Paused · no new trades"
+      : hot ? `Trading window open · ${mmss(left - lo)} left` : `Next trading window in ${mmss(left > hi ? left - hi : left + 900 - hi)}`;
   }
 }
 setInterval(clock, 1000); setInterval(() => { if (Object.values(LIVE).some(L => L?.active)) paintLive(); }, 1000);
@@ -694,16 +696,17 @@ function safeFolder(){ const f = folder();
   if (!/^[\w.\- ]+$/.test(py())) { toast("Check the Python command in Settings."); return null; } return f; }
 async function wantSet(b, on){ const f = safeFolder(); if (!f) return;
   await py1(`supervisor.py want ${b.id} ${on ? "on" : "off"}`, 20000).catch(() => {}); }
-async function start(b){ const f = safeFolder(); if (!f) return;
+async function start(b){ const f = safeFolder(); if (!f) return false;
+  if (!(await D.fs.exists(f + "\\" + b.script).catch(() => false))) { toast(`${b.script} is not in ${f}. Check the bot folder in Settings.`); return false; }
   await wantSet(b, true);
-  if (!(await D.fs.exists(f + "\\" + b.script).catch(() => false))) { toast(`${b.script} is not in ${f}. Check the bot folder in Settings.`); return; }
   if (hideWin()) {
     const ps = `Start-Process -FilePath '${py()}' -ArgumentList '${b.script} run' -WorkingDirectory '${f.replace(/'/g, "''")}' -WindowStyle Hidden`;
     await D.childProcess.exec("powershell -NoProfile -NonInteractive -EncodedCommand " + enc(ps), {timeout: 20000});
     toast(`${b.name} started in the background. Click Log to see its output.`);
   } else {
     await D.childProcess.exec(`start "${b.name} bot" /D "${f}" cmd /k ${py()} ${b.script} run`); toast(`${b.name} started in its own terminal window.`);
-  } }
+  }
+  return true; }
 async function stop(b){ await wantSet(b, false); for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
 async function act(id, a){
   const b = ALL.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
@@ -734,9 +737,10 @@ async function goLive(){
   $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); store.set("botdesk.hide", hideWin() ? "1" : "0"); store.set("botdesk.autostart", $("#sAuto")?.checked ? "1" : "0"); toast("Settings saved. The window choice applies the next time a bot starts."); refresh(); };
   await refresh(); setInterval(refresh, 10000); setInterval(pollLive, 2000); pollLive();
   if ($("#sAuto")?.checked) {                                    // start every bot that is not running
-    let n = 0;
-    for (const b of ALL) { if (S[b.id].status === "stopped") { try { await start(b); n++; } catch(e) { toast(`${b.name}: ${e.message}`); } } }
-    if (n) { toast(`Started ${n} program${n > 1 ? "s" : ""} that were not running.`); setTimeout(refresh, 3000); }
+    let n = 0, bad = [];
+    for (const b of ALL) { if (S[b.id].status === "stopped") { try { if (await start(b)) n++; else bad.push(b.name); } catch(e) { bad.push(b.name); } } }
+    if (bad.length) toast(`Could not start ${bad.join(", ")}. Check the bot folder in Settings.`);
+    else if (n) { toast(`Started ${n} program${n > 1 ? "s" : ""} that were not running.`); setTimeout(refresh, 3000); }
   }
 }
 async function bootApp(){
