@@ -37,14 +37,14 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .notice[hidden]{display:none}
 .row{display:flex;flex-wrap:wrap;gap:16px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
-.chartp{flex:999 1 560px;padding:18px 18px 10px;display:flex;flex-direction:column}
+.chartp{flex:1 1 100%;padding:18px 18px 10px;display:flex;flex-direction:column}
 .top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px}
 .top .hd{font-size:52px}
 #fTotal{margin-top:20px}
 .fig{position:relative;flex:1 1 auto;min-height:clamp(220px,26vw,300px);max-height:420px;margin-top:10px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%}
 .fig text{font:12px "JetBrains Mono",monospace;fill:#7a7a7e;paint-order:stroke;stroke:var(--panel);stroke-width:4px}
-.lb{flex:1 1 300px;display:flex;flex-direction:column;gap:10px}
+.lb{flex:1 1 100%;display:flex;flex-direction:column;gap:10px}
 .lbi{padding:6px 12px;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:0 10px;align-items:center}
 .lbi .av{grid-row:span 2}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
@@ -202,11 +202,10 @@ tr.new td{animation:nr 3s}
         <div><div class="small">Total P&amp;L, all bots</div><p class="hd num" id="fTotal">–</p></div>
         <div style="margin-left:auto;text-align:right"><div class="small">Trades closed</div><div class="num" id="fTrades" style="font-size:22px;font-weight:800">–</div></div>
       </div>
-      <div class="fig"><svg id="chart" role="img" aria-label="Running profit and loss of each bot over time"></svg></div>
     </section>
     <aside class="lb">
       <h2 class="hd" style="font-size:22px">Leaderboard</h2>
-      <div id="lb" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div id="lb" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px"></div>
       <p class="panel small" id="pcheck" style="margin:0;padding:12px 14px" hidden></p>
     </aside>
   </div>
@@ -288,6 +287,7 @@ function ticks(a,b,n){ const span=(b-a)||1, raw=span/n, mag=10**Math.floor(Math.
 
 const chart = $("#chart");
 function draw(){
+  if (!chart) return;
   const W = chart.clientWidth, H = chart.clientHeight; if (!W || !H) return;
   const ser = BOTS.map(b => ({b, p: curve(S[b.id].data)})).filter(s => s.p.length);
   if (!ser.length){ chart.innerHTML = `<text x="${W/2}" y="${H/2}" text-anchor="middle">No closed trades yet</text>`; return; }
@@ -314,7 +314,7 @@ function draw(){
   for (const e of ends) g += `<text x="${W-m.r+10}" y="${e.y+4}" style="fill:${e.b.color};font-weight:600">${esc(narrow ? money(e.v) : e.b.name + " " + money(e.v))}</text>`;
   chart.innerHTML = g; firstDraw = false;
 }
-const ro = new ResizeObserver(draw); ro.observe(chart);
+if (chart) new ResizeObserver(draw).observe(chart);
 
 function pillFor(r){
   if (!live) return `<span class="pill num">${MODE==="app"?"PREVIEW":"NO DATA"}</span>`;
