@@ -167,7 +167,6 @@ tr.new td{animation:nr 3s}
     <pre id="termOut" tabindex="0" aria-live="off"></pre>
   </section>
   <section class="panel pubbar" id="pubbar" hidden></section>
-  <section class="panel pubbar" id="recbar" hidden></section>
   <div class="cards" id="cards"></div>
   <section class="panel tbl">
     <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:4px"><h2 class="hd" id="tTitle" style="font-size:24px">Latest trades</h2><button id="tAll" hidden>Show all bots</button></div>
@@ -195,8 +194,7 @@ const BOTS = [
    visor: circ(32,27,6.5)+" M18 26 h7 v2 h-7 Z M39 26 h7 v2 h-7 Z", glint:"M29 24.5 l2 -1.5", chest:"M32 48 L33.8 51.6 L37.8 52.1 L34.9 54.9 L35.6 58.8 L32 56.9 L28.4 58.8 L29.1 54.9 L26.2 52.1 L30.2 51.6 Z"}
 ];
 const PUB = {id:"publish", name:"Publisher", script:"publish.py", data:".kalshi_publish", stop:"", color:"#e1121b", re:/publish\.py/i};
-const REC = {id:"recorder", name:"Recorder", script:"recorder.py", data:".kalshi_tape", stop:"", color:"#e1121b", re:/recorder\.py/i};
-const ALL = [...BOTS, PUB, REC];
+const ALL = [...BOTS, PUB];
 const GOAL = 300;
 const WIN = {lockin:[0,55], early:[60,120], value:[60,300], swing:[180,600]};   // seconds before close each bot may trade
 const last = {}, seen = new Set(); let firstDraw = true;
@@ -301,7 +299,7 @@ function render(){
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
   $("#tTitle").textContent = fb ? `${fb.name} trades` : "Latest trades"; $("#tAll").hidden = !fb;
-  paintLive(); renderPub(); renderRec();
+  paintLive(); renderPub();
   if (fb) { const s = stats(S[fb.id].data); $("#tNote").textContent = `All ${s.tr.length} trades, newest first: ${s.wins} won, ${s.losses} lost, ${s.open} open, total ${money(s.pnl)} after fees.`; }
   else $("#tNote").textContent = "Newest first, all bots, last 25.";
   $("#trades tbody").innerHTML = rows.length ? rows.map(({b, t}) => {
@@ -324,35 +322,6 @@ function renderPub(){
     <span class="small ${!L.ok && L.ts || warn ? "dn" : ""}">${esc(lastTxt)}${!L.ok && L.note ? " · " + esc(L.note) : ""} · every 5 min</span>
     <a class="small" href="https://nishan0879.github.io/kalshi-bot-desk/" target="_blank" rel="noopener">Open page ↗</a>
     <div class="btns"><button data-act="start" ${on ? "disabled" : ""}>Start</button><button data-act="stop" ${!on ? "disabled" : ""}>Stop</button><button data-act="restart" ${!on ? "disabled" : ""}>Restart</button><button data-act="log" aria-pressed="${termBot === "publish"}">Log</button></div>`;
-}
-function renderRec(){
-  const el = $("#recbar"); if (MODE !== "app" || !live) { el.hidden = true; return; }
-  const r = S.recorder, L = r.data || {}, on = r.procs.length > 0;
-  const fresh = L.ts && Date.now() / 1000 - L.ts < 120;
-  const h = L.hours ?? 0, enough = h >= 48;
-  el.hidden = false;
-  el.innerHTML = `<strong>Backtest tape</strong>${on ? `<span class="pill run num">● RECORDING</span>` : `<span class="pill stop num">STOPPED</span>`}
-    <span class="small">${L.ts ? `${h} h recorded (${Math.floor(h / 0.25)} windows)` : "No tape yet"}${on && fresh ? (L.book ? " · live order book" : " · REST prices") : ""}${enough ? "" : " · 48 h needed for solid results"}</span>
-    <div class="btns"><button data-act="start" ${on ? "disabled" : ""}>Start</button><button data-act="stop" ${!on ? "disabled" : ""}>Stop</button><button data-act="restart" ${!on ? "disabled" : ""}>Restart</button><button data-act="log" aria-pressed="${termBot === "recorder"}">Log</button><button data-act="backtest" class="go" ${!L.ts ? "disabled" : ""}>Run backtest</button></div>`;
-}
-$("#recbar").addEventListener("click", async e => {
-  const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
-  const a = btn.dataset.act;
-  if (a === "log") { openTerm(termBot === "recorder" && !$("#term").hidden ? null : "recorder"); return; }
-  if (a === "backtest") return runBacktest(btn);
-  act("recorder", a);
-});
-async function runBacktest(btn){
-  const f = safeFolder(); if (!f) return;
-  openTerm("recorder"); clearInterval(termTimer); termText = "";
-  btn.disabled = true; $("#termNote").textContent = "Backtest running… this can take a few minutes";
-  $("#termOut").innerHTML = '<span class="t">Replaying the tape through all 4 bots…</span>';
-  try {
-    const r = await D.childProcess.exec(`cmd /c cd /d "${f}" && ${py()} backtest.py`, {timeout: 1800000});
-    $("#termOut").innerHTML = esc((r.stdout || "") + (r.stderr || "")) || "No output.";
-    $("#termNote").textContent = "Backtest result · saved to .kalshi_tape\\backtest.csv";
-  } catch(e) { $("#termNote").textContent = "Backtest failed: " + e.message; }
-  btn.disabled = false;
 }
 $("#pubbar").addEventListener("click", e => {
   const btn = e.target.closest("button[data-act]"); if (!btn || btn.disabled) return;
@@ -525,8 +494,6 @@ async function refresh(){
       try { r.paused = await D.fs.exists(folder() + "\\" + b.stop); } catch(e) { r.paused = false; }
       if (procs) { r.procs = procs.filter(p => b.re.test(p.CommandLine || "")); r.status = r.procs.length ? (r.paused ? "paused" : "running") : "stopped"; }
     }
-    { const r = S.recorder, t = await readText("~/.kalshi_tape/status.json"); try { r.data = t ? JSON.parse(t) : null; } catch(e) {}
-      if (procs) { r.procs = procs.filter(p => REC.re.test(p.CommandLine || "")); r.status = r.procs.length ? "running" : "stopped"; } }
     { const r = S.publish, t = await readText("~/.kalshi_publish/last.json"); try { r.data = t ? JSON.parse(t) : null; } catch(e) {}
       if (procs) { r.procs = procs.filter(p => PUB.re.test(p.CommandLine || "")); r.status = r.procs.length ? "running" : "stopped"; } }
     $("#upd").textContent = "Updated " + new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit"}) + " · every 10 s";
