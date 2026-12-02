@@ -2,9 +2,18 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kalshi Bot Desk</title>
-<meta name="description" content="Live paper-trading results of nine Kalshi BTC 15-minute bots.">
+<meta name="description" content="Live results of the Kalshi BTC 15-minute bots.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#050505">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bot Desk">
+<script>if("serviceWorker" in navigator && location.protocol==="https:") addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=JetBrains+Mono:wght@400;600;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -18,7 +27,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
-.wrap{max-width:1280px;margin:0 auto;padding:20px max(16px,2vw) 40px;display:flex;flex-direction:column;gap:16px}
+.wrap{max-width:1280px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,2vw,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(16px,2vw,env(safe-area-inset-left));display:flex;flex-direction:column;gap:16px}
 .hd{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:.95;margin:0}
 .num{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
 .hero{position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--line);min-height:260px;padding:36px 28px 28px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px 28px}
@@ -141,6 +150,7 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 button.ico{min-height:36px;min-width:36px;padding:0;font-size:16px}
 button.ico.spin,.rbtn.spin .ri{animation:spin 1s linear infinite}
 .rbtn{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;min-height:32px;padding:4px 10px;font-size:13px;color:var(--mute);background:transparent}
+@media (max-width:480px){.rbtn{white-space:normal;text-align:left}}
 .rbtn .ri{display:inline-block;font-size:15px;color:#fff}
 .rbtn:hover{color:#fff}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -205,7 +215,7 @@ tr.new td{animation:nr 3s}
       <blockquote><p class="hd">Fall seven times,</p><p class="hd" style="color:var(--red)">stand up eight.</p></blockquote>
       <p class="tag">BOT DESK &nbsp;|&nbsp; KALSHI BTC 15-MIN &nbsp;|&nbsp; PAPER</p>
     </div>
-    <div class="hs"><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><div style="display:flex;gap:8px;justify-content:flex-end;align-items:center"><button id="sndBtn" class="rbtn" aria-label="Sound on or off">🔊</button><button id="refreshBtn" class="rbtn" title="Refresh now"><span class="ri" aria-hidden="true">↻</span><span id="upd">Loading…</span></button></div></div>
+    <div class="hs"><span class="num" id="cd">–:––</span><span class="pill run num" id="fRun">● – running</span><div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%"><button id="sndBtn" class="rbtn" aria-label="Sound on or off">🔊</button><button id="refreshBtn" class="rbtn" title="Refresh now"><span class="ri" aria-hidden="true">↻</span><span id="upd" style="overflow-wrap:anywhere">Loading…</span></button></div></div>
   </section>
   <div class="notice" id="notice" hidden><span id="noticeText"></span><button id="noticeBtn" class="go" hidden></button></div>
   <div class="row">
