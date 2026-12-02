@@ -118,6 +118,10 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .pubbar .btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pubbar a{color:var(--ink)}
 .cal{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.days{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px}
+.days h3{margin:0 0 2px;font:600 13px Inter,sans-serif;color:var(--ink)}
+.days .dr{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;font-size:13px}
+.days .dr .n{color:var(--mute);font-size:12px}
 .cal-h{display:flex;align-items:center;gap:8px}
 .cal-t{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:0;border:0;background:none;font:600 13px Inter,sans-serif;color:var(--ink);text-align:left}
 .cal-t>span:first-child{margin-right:auto}
@@ -326,6 +330,20 @@ function soundCheck(){
 function paintSound(){ const b = $("#sndBtn"); if (!b) return; b.textContent = SND.on ? "🔊" : "🔇"; b.title = SND.on ? "Sound on (click to mute)" : "Sound off (click to turn on)"; b.setAttribute("aria-pressed", SND.on); }
 addEventListener("pointerdown", () => { if (SND.on) sndCtx(); }, {once: true});
 
+function daily(tr){
+  const m = new Map();
+  for (const t of tr) { if (t.pnl === null || t.pnl === undefined) continue; const d = new Date(t.ts); if (isNaN(d)) continue;
+    const k = d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+    const e = m.get(k) || {k, d, pnl:0, n:0, w:0}; e.pnl += t.pnl; e.n++; if (t.pnl > 0) e.w++; m.set(k, e); }
+  return [...m.values()].sort((a,b) => b.k < a.k ? -1 : 1);
+}
+function dayName(d){ const t = new Date(); t.setHours(0,0,0,0); const x = new Date(d); x.setHours(0,0,0,0); const n = Math.round((t - x) / 864e5);
+  return n === 0 ? "Today" : n === 1 ? "Yesterday" : x.toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"}); }
+function daysBox(s){
+  const rows = daily(s.tr).slice(0, 7);
+  if (!rows.length) return `<div class="days"><h3>P&amp;L by day</h3><span class="small">No closed trades yet.</span></div>`;
+  return `<div class="days"><h3>P&amp;L by day</h3>${rows.map(r => `<div class="dr"><span>${dayName(r.d)}</span><span class="n num">${r.w}/${r.n} won</span><span class="num ${r.pnl>0?"up":r.pnl<0?"dn":"mu"}">${money(r.pnl)}</span></div>`).join("")}</div>`;
+}
 function stats(d){
   const tr = (d && d.trades) || [], done = tr.filter(t => t.pnl !== null && t.pnl !== undefined);
   const wins = done.filter(t => t.pnl > 0), losses = done.filter(t => t.pnl <= 0);
@@ -407,6 +425,7 @@ function render(){
         <div><dt>Avg loss</dt><dd class="num">${s.losses?"−$"+s.avgL.toFixed(2):"–"}</dd></div>
         <div><dt>Break-even win rate</dt><dd class="num">${s.be===null?"–":(s.be*100).toFixed(0)+"%"}</dd></div>
       </dl>
+      ${daysBox(s)}
       <div class="live" data-id="${b.id}" hidden></div>
       ${calRow(b, r)}
       <p class="win" data-id="${b.id}"></p>
