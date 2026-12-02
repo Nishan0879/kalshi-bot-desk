@@ -47,6 +47,9 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .lb{flex:1 1 100%;display:flex;flex-direction:column;gap:10px}
 .lbi{padding:6px 12px;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:0 10px;align-items:center}
 .lbi .av{grid-row:span 2}
+.grp{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:14px 0 -4px;font-size:22px;letter-spacing:.02em;text-transform:uppercase}
+.grp:first-child{margin-top:0}
+.grp .small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--mute)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}
 @media(min-width:1100px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1500px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}.card .ch .hd{font-size:26px}}
 .card{padding:16px;display:flex;flex-direction:column;gap:12px;border-top-width:3px}
@@ -259,6 +262,12 @@ const SUP = {id:"autostart", name:"Auto-start", script:"supervisor.py", data:".k
 const ALL = [...BOTS, PUB, REC];
 const TERMS = [...ALL, SUP];
 const GOAL = 300;
+const GROUPS = [   // card sections, in the order they trade in a window
+  {name: "Spike bots", note: "bet against an overreaction · 12–4 min left", ids: ["fade"]},
+  {name: "Underdog bots", note: "cheap sides 5–30¢ the model says are worth more", ids: ["swing", "lite", "even", "chold"]},
+  {name: "Favorite bots", note: "35–55¢ sides with a 65%+ win chance · sell at +50%", ids: ["half", "fav2r"]},
+  {name: "Lock-In bots", note: "near-certain side at the end of the window", ids: ["early", "lockin"]},
+];
 const WIN = {lockin:[0,55], early:[60,240], swing:[180,600], lite:[180,600], even:[180,600], half:[180,600], fav2r:[180,600], chold:[60,300], fade:[240,720]};   // seconds before close each bot may trade
 const last = {}, seen = new Set(); let firstDraw = true;
 const $ = s => document.querySelector(s);
@@ -373,7 +382,7 @@ function render(){
   const w = S.lockin.data?.windows; $("#pcheck").hidden = !w;
   if (w) $("#pcheck").textContent = `Price check: our BTC average matched Kalshi's result in ${w.agree} / ${w.n} windows.`;
   const byWindow = [...st].sort((x, y) => WIN[y.b.id][1] - WIN[x.b.id][1] || WIN[y.b.id][0] - WIN[x.b.id][0]);   // earliest trading window first
-  $("#cards").innerHTML = byWindow.map(({b, s, r}) => {
+  const card = ({b, s, r}) => {
     const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null, pr = Math.min(100, s.done.length / GOAL * 100);
     const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}<button data-act="log" ${!live ? "disabled" : ""} aria-pressed="${termBot===b.id}">Log</button>` : "";
     return `<article class="panel card" id="card-${b.id}" data-id="${b.id}" style="border-top-color:${b.color};--c:${b.color}">
@@ -395,7 +404,11 @@ function render(){
       <p class="small" style="margin:0">${live ? (ago===null ? (r.status === "running" ? "Running · no market check yet." : "Not started yet.") : `Last market check ${ago < 1 ? "under a minute" : ago + " min"} ago.`) : (MODE==="app" ? "Install the app to see live status." : "")}</p>
       <div class="btns">${act}<button class="tr" data-act="trades" aria-pressed="${filter===b.id}" style="border-color:${b.color};color:${filter===b.id?"#fff":b.color}${filter===b.id?";background:"+b.color:""}">Trades (${s.tr.length})</button></div>
     </article>`;
-  }).join("");
+  };
+  $("#cards").innerHTML = GROUPS.map(g => {
+    const list = byWindow.filter(x => g.ids.includes(x.b.id)); if (!list.length) return "";
+    return `<h3 class="grp"><span>${esc(g.name)}</span><span class="small">${esc(g.note)}</span></h3>` + list.map(card).join("");
+  }).join("") + byWindow.filter(x => !GROUPS.some(g => g.ids.includes(x.b.id))).map(card).join("");
   const fb = BOTS.find(b => b.id === filter);
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
