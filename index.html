@@ -177,6 +177,7 @@ tr.new td{animation:nr 3s}
 #cd{font-size:22px;font-weight:800;color:#fff}
 @media(prefers-reduced-motion:reduce){.card.hot .win::before,.lv-h .dot,button.ico.spin,.flash-up,.flash-dn,tr.new td,.intro{animation:none;stroke-dashoffset:0}}
 @media(max-width:600px){.hero{padding:24px 18px 18px;min-height:220px}.hs{align-items:flex-start}.kv{grid-template-columns:repeat(2,minmax(0,1fr))}.set{grid-template-columns:minmax(0,1fr)}.top .hd{font-size:44px}}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
@@ -335,7 +336,10 @@ async function unlockAdmin(){
   const pin = prompt("Admin PIN:"); if (!pin) return;
   toast("Checking…");
   try {
-    const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache: "no-store"}); const j = await r.json();
+    let j = await (await fetch(DATA_URL + "?t=" + Date.now(), {cache: "no-store"})).json();
+    if (!j.admin) {   // the raw link can lag a few minutes; ask GitHub's API for the newest copy
+      try { const a = await fetch(`${GH}/contents/data.json?ref=data&t=${Date.now()}`, {headers: {"Accept": "application/vnd.github.raw+json"}, cache: "no-store"}); if (a.ok) j = await a.json(); } catch(e) {}
+    }
     if (!j.admin) { toast("Admin is not set up yet. Set the PIN in the desktop app, then restart the Publisher."); return; }
     const key = await deriveKey(pin);
     try { await adminOpen(key, j.admin); } catch(e) { toast("Wrong PIN."); return; }
@@ -806,6 +810,10 @@ async function loadPublic(){
     if (REMOTE) { try { r = await fetch(`${GH}/contents/data.json?ref=data&t=${Date.now()}`, {headers: {...ghHead(), "Accept": "application/vnd.github.raw+json"}, cache: "no-store"}); if (!r.ok) r = null; } catch(e) { r = null; } }
     if (!r) { r = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error("HTTP " + r.status); }
     const j = await r.json(); updated = Date.parse(j.updated_at);
+    if (ADMIN && !j.admin) {   // raw link lagging: newest copy from GitHub's API
+      try { const a = await fetch(`${GH}/contents/data.json?ref=data&t=${Date.now()}`, {headers: {"Accept": "application/vnd.github.raw+json", ...(RC.token ? {"Authorization": "Bearer " + RC.token} : {})}, cache: "no-store"});
+            if (a.ok) { const k = await a.json(); if (k.admin) { Object.assign(j, k); updated = Date.parse(j.updated_at); } } } catch(e) {}
+    }
     if (ADMIN) {
       if (!j.admin) toast("Admin data missing: set the PIN in the desktop app and restart the Publisher.");
       else { try { const sec = await adminOpen(RC.key, j.admin); j.bots = {...j.bots, ...(sec.bots || {})}; j.remote = sec.remote || j.remote; }
