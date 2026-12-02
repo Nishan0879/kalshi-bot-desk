@@ -127,6 +127,7 @@ input{width:100%;font:16px Inter,sans-serif;padding:10px;border-radius:8px;borde
 .pubbar .btns{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
 .pubbar a{color:var(--ink)}
 .cal{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.rcbox{padding:14px 16px}.rcbox summary{cursor:pointer;font-weight:700}.rcbox .set{display:flex;flex-direction:column;gap:10px;margin-top:10px}
 .days{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px}
 .days h3{margin:0 0 2px;font:600 13px Inter,sans-serif;color:var(--ink)}
 .days .dr{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:baseline;font-size:13px}
@@ -247,7 +248,14 @@ tr.new td{animation:nr 3s}
     <div class="scroll"><table id="trades"><thead><tr><th>Time</th><th>Bot</th><th>Market</th><th>Side</th><th class="r">Size</th><th>Result</th><th class="r">P&amp;L</th></tr></thead><tbody></tbody></table></div>
   </section>
   
-  <p class="small" style="margin:0">Paper trading only: pretend trades against real Kalshi prices. No real money is used. Not financial advice.</p>
+  <details class="panel rcbox" id="rcBox" hidden><summary>Phone control</summary>
+    <p class="small" id="rcState">Control your bots from this phone. Set it up once.</p>
+    <div class="set"><div><label for="rcToken">GitHub token (fine-grained, Contents read and write, this repo only)</label><input id="rcToken" type="password" autocomplete="off" spellcheck="false"></div>
+    <div><label for="rcPin">Control PIN (the same one you set in the desktop app)</label><input id="rcPin" type="password" autocomplete="off"></div>
+    <button id="rcSave">Save on this phone</button><button id="rcOff">Turn off on this phone</button></div>
+    <p class="small">The token and a key made from your PIN stay on this phone only. Commands reach your PC in about 20 seconds.</p>
+    <ul class="small" id="rcAcks" style="margin:6px 0 0;padding-left:18px"></ul></details>
+  <p class="small" style="margin:0">Paper trading, except Early Lock-In LIVE, which trades real money. Not financial advice.</p>
 </div>
 
 <script type="module">
@@ -297,6 +305,59 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const money = v => (v < 0 ? "−$" : "+$") + Math.abs(v).toFixed(2);
 const store = {get(k,d){try{return localStorage.getItem(k) ?? d}catch(e){return d}}, set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+/* ---------- phone control: signed commands via the repo's 'cmd' branch ---------- */
+const REPO = "Nishan0879/kalshi-bot-desk", GH = "https://api.github.com/repos/" + REPO;
+let RC = (() => { try { return JSON.parse(store.get("botdesk.rc", "null")) || {}; } catch(e) { return {}; } })();
+let REMOTE = MODE === "public" && !!(RC.token && RC.key);
+let REMOTE_INFO = null, waitAck = new Map();
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+async function deriveKey(pin){
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({name:"PBKDF2", hash:"SHA-256", salt:new TextEncoder().encode("kalshi-bot-desk-remote-v1"), iterations:200000}, base, 256));
+}
+async function hmacHex(keyHex, msg){
+  const k = await crypto.subtle.importKey("raw", new Uint8Array(keyHex.match(/../g).map(h => parseInt(h, 16))), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+const ghHead = () => ({"Authorization": "Bearer " + RC.token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"});
+async function remoteSend(target, action){
+  const c = {id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)), ts: Date.now(), target, action};
+  c.sig = await hmacHex(RC.key, `${c.id}|${c.ts}|${c.target}|${c.action}`);
+  for (let tryN = 0; tryN < 3; tryN++) {
+    let sha, cmds = [];
+    const g = await fetch(`${GH}/contents/commands.json?ref=cmd&t=${Date.now()}`, {headers: ghHead(), cache: "no-store"});
+    if (g.status === 401 || g.status === 403) throw new Error("GitHub token not accepted. Check it in Phone control.");
+    if (g.ok) { const j = await g.json(); sha = j.sha; try { cmds = JSON.parse(atob(j.content.replace(/\s/g, ""))).cmds || []; } catch(e) {} }
+    cmds = [...cmds.filter(x => Date.now() - (x.ts || 0) < 3600e3), c].slice(-20);
+    const body = {message: `cmd ${target} ${action}`, branch: "cmd", content: btoa(JSON.stringify({cmds})), ...(sha ? {sha} : {})};
+    const p = await fetch(`${GH}/contents/commands.json`, {method: "PUT", headers: {...ghHead(), "Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (p.ok) { waitAck.set(c.id, {target, action, at: Date.now()}); return c.id; }
+    if (p.status !== 409 && p.status !== 422) throw new Error(`GitHub said ${p.status}. Check the token has Contents: Read and write.`);
+  }
+  throw new Error("Could not send. Try again.");
+}
+let fastUntil = 0;
+async function remoteAct(id, a, btn){
+  const b = ALL.find(x => x.id === id) || {name: id === "all" ? "All bots" : id};
+  try {
+    if (a === "arm") {
+      if (!btn.dataset.sure) { btn.dataset.sure = "1"; btn.textContent = "Tap again: trade REAL money"; setTimeout(() => { delete btn.dataset.sure; render(); }, 5000); return; }
+      const pin = prompt("Enter your control PIN to arm REAL-money trading:");
+      if (!pin) return;
+      if ((await deriveKey(pin)) !== RC.key) { toast("Wrong PIN. Not armed."); return; }
+    }
+    if (btn) btn.disabled = true;
+    toast(`Sending ${a} to ${b.name}…`);
+    await remoteSend(id, a);
+    toast(`Sent: ${b.name} ${a}. Your PC runs it in about 20 seconds.`);
+    fastUntil = Date.now() + 90000; fastPoll();
+  } catch(e) { toast(e.message); if (btn) btn.disabled = false; }
+}
+async function fastPoll(){ if (Date.now() > fastUntil) return; await loadPublic(); if (waitAck.size) setTimeout(fastPoll, 6000); }
+function remoteBtns(b, r){
+  const on = r.status !== "stopped";
+  return `<button data-act="start" ${on ? "disabled" : ""}>Start</button><button data-act="stop" ${!on ? "disabled" : ""}>Stop</button><button data-act="restart" ${!on ? "disabled" : ""}>Restart</button>${r.status === "paused" ? `<button data-act="resume">Resume</button>` : on ? `<button data-act="pause">Pause</button>` : ""}`;
+}
 let D = null, live = false, home = "", busy = false, filter = null, updated = null;
 const S = {}; ALL.forEach(b => S[b.id] = {data:null, procs:[], paused:false, last:null, status:"unknown"});
 
@@ -421,11 +482,11 @@ function render(){
   const byWindow = [...st].sort((x, y) => WIN[y.b.id][1] - WIN[x.b.id][1] || WIN[y.b.id][0] - WIN[x.b.id][0]);   // earliest trading window first
   const card = ({b, s, r}) => {
     const ago = r.last ? Math.round((Date.now() - r.last) / 60000) : null, pr = Math.min(100, s.done.length / GOAL * 100);
-    const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}<button data-act="log" ${!live ? "disabled" : ""} aria-pressed="${termBot===b.id}">Log</button>` : "";
+    const act = MODE === "app" ? `<button data-act="start" ${!live || r.procs.length ? "disabled" : ""}>Start</button><button data-act="stop" ${!live || !r.procs.length ? "disabled" : ""}>Stop</button><button data-act="restart" ${!live || !r.procs.length ? "disabled" : ""}>Restart</button>${r.paused && live ? `<button data-act="resume">Resume</button>` : ""}<button data-act="log" ${!live ? "disabled" : ""} aria-pressed="${termBot===b.id}">Log</button>` : REMOTE ? remoteBtns(b, r) : "";
     return `<article class="panel card" id="card-${b.id}" data-id="${b.id}" style="border-top-color:${b.color};--c:${b.color}">
       <div class="ch">${mech(b,56)}<div class="nm"><h2 class="hd">${esc(b.name)}</h2>${pillFor(r)}</div></div>
       <p class="small" style="margin:-6px 0 0">${esc(b.blurb)}</p>
-      ${b.real ? `<div class="realbar ${r.armed ? "on" : ""}"><b>${r.armed ? "ARMED · REAL ORDERS ON" : "DRY RUN · no real orders"}</b>${MODE === "app" ? `<button data-act="${r.armed ? "disarm" : "arm"}" ${!live ? "disabled" : ""}>${r.armed ? "Disarm" : "Arm (real money)"}</button>` : ""}</div>` : ""}
+      ${b.real ? `<div class="realbar ${r.armed ? "on" : ""}"><b>${r.armed ? "ARMED · REAL ORDERS ON" : "DRY RUN · no real orders"}</b>${MODE === "app" || REMOTE ? `<button data-act="${r.armed ? "disarm" : "arm"}" ${!live ? "disabled" : ""}>${r.armed ? "Disarm" : "Arm (real money)"}</button>` : ""}</div>` : ""}
       <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span class="hd num bank" style="font-size:40px">$${s.bank.toFixed(2)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}">${money(s.pnl)} · ${s.pct>=0?"+":"−"}${Math.abs(s.pct).toFixed(1)}%</span></div>
       <dl class="kv">
         <div><dt>Closed / open</dt><dd class="num">${s.done.length} / ${s.open}</dd></div>
@@ -717,11 +778,27 @@ $("#tAll").onclick = () => { filter = null; render(); };
 /* ---------- public mode: read data.json from GitHub ---------- */
 async function loadPublic(){
   try {
-    const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error("HTTP " + r.status);
+    let r = null;
+    if (REMOTE) { try { r = await fetch(`${GH}/contents/data.json?ref=data&t=${Date.now()}`, {headers: {...ghHead(), "Accept": "application/vnd.github.raw+json"}, cache: "no-store"}); if (!r.ok) r = null; } catch(e) { r = null; } }
+    if (!r) { r = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error("HTTP " + r.status); }
     const j = await r.json(); updated = Date.parse(j.updated_at);
+    REMOTE_INFO = j.remote || null; paintRemote();
     for (const b of BOTS) { const d = j.bots?.[b.id] || {trades:[], start:100}; S[b.id].data = d; S[b.id].status = d.status || "stopped"; S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null; S[b.id].armed = !!d.armed; }
     live = true; tickPublic();
   } catch(e) { if (!updated) notice("Could not load the bot data yet. The page tries again every minute."); }
+}
+function paintRemote(){
+  const st = $("#rcState"), ul = $("#rcAcks"); if (!st) return;
+  const pcOn = REMOTE_INFO?.on;
+  st.textContent = REMOTE ? (pcOn ? "Phone control is ON. Use the buttons on each card." : "This phone is set up, but phone control is OFF on the PC. Set the PIN in the desktop app.")
+    : "Control your bots from this phone. Set it up once." + (pcOn ? "" : " First set a control PIN in the desktop app.");
+  const acks = REMOTE_INFO?.acks || [];
+  ul.innerHTML = REMOTE ? acks.slice(0, 6).map(a => `<li class="${a.ok ? "" : "dn"}">${new Date(a.at * 1000).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"})} · ${esc(a.msg)}</li>`).join("") : "";
+  for (const [id, w] of [...waitAck]) {
+    const a = acks.find(x => x.id === id);
+    if (a) { waitAck.delete(id); toast((a.ok ? "Done: " : "Not done: ") + a.msg); }
+    else if (Date.now() - w.at > 120000) { waitAck.delete(id); toast(`No answer from the PC for ${w.target} ${w.action}. Is the PC on and the Publisher running?`); }
+  }
 }
 function tickPublic(){
   if (!updated) return;
@@ -830,6 +907,7 @@ async function start(b){ const f = safeFolder(); if (!f) return false;
   return true; }
 async function stop(b){ SND.quietUntil[b.id] = Date.now() + 60000; await wantSet(b, false); for (const p of S[b.id].procs) { const pid = Number(p.ProcessId); if (Number.isInteger(pid)) await D.childProcess.exec(`taskkill /PID ${pid} /T /F`).catch(() => {}); } toast(`${b.name} stopped. Its trades and bankroll are saved.`); }
 async function act(id, a, btn){
+  if (REMOTE) return remoteAct(id, a, btn);
   const b = ALL.find(x => x.id === id); if (!b || !live || MODE !== "app") return;
   try {
     if (a === "start") await start(b);
@@ -861,6 +939,13 @@ async function goLive(){
   $("#sHide").checked = store.get("botdesk.hide", "0") === "1";
   $("#sAuto").checked = store.get("botdesk.autostart", "1") === "1";
   $("#sSave").onclick = () => { store.set("botdesk.folder", folder()); store.set("botdesk.py", py()); store.set("botdesk.hide", hideWin() ? "1" : "0"); store.set("botdesk.autostart", $("#sAuto")?.checked ? "1" : "0"); toast("Settings saved. The window choice applies the next time a bot starts."); refresh(); };
+  if ($("#sPinSet")) {
+    $("#sPinSet").onclick = async () => { const pin = $("#sPin").value;
+      if (pin.length < 8) { toast("Use 8 or more characters for the PIN."); return; }
+      try { const k = await deriveKey(pin); await py1(`remote.py setkey ${k}`); $("#sPin").value = ""; toast("Phone control is ON. Restart the Publisher, then enter the same PIN on your phone."); }
+      catch(e) { toast("Could not set the PIN: " + e.message); } };
+    $("#sPinOff").onclick = async () => { try { await py1("remote.py off"); toast("Phone control is OFF. The PC ignores phone commands."); } catch(e) { toast(e.message); } };
+  }
   await refresh(); setInterval(refresh, 10000); setInterval(pollLive, 2000); pollLive();
   if ($("#sAuto")?.checked) {                                    // start every bot that is not running
     let n = 0, bad = [];
@@ -933,7 +1018,33 @@ if (MODE === "app") {
     b.textContent = "Click again to stop all"; armed = setTimeout(() => { armed = null; b.textContent = "Stop all"; }, 4000);
   };
   bootApp();
-} else { render(); loadPublic(); setInterval(loadPublic, 60000); setInterval(tickPublic, 30000); }
+} else {
+  $("#rcBox").hidden = false;
+  if (REMOTE) { $("#allBar").hidden = false;
+    $("#allStart").onclick = e => remoteAct("all", "start", e.currentTarget);
+    $("#allRestart").onclick = e => remoteAct("all", "restart", e.currentTarget);
+    let sure = null;
+    $("#allStop").onclick = e => { const b = e.currentTarget;
+      if (sure) { clearTimeout(sure); sure = null; b.textContent = "Stop all"; remoteAct("all", "stop", b); return; }
+      b.textContent = "Tap again to stop all"; sure = setTimeout(() => { sure = null; b.textContent = "Stop all"; }, 4000); };
+  }
+  $("#rcSave").onclick = async () => {
+    const t = $("#rcToken").value.trim() || RC.token, pin = $("#rcPin").value;
+    if (!t) { toast("Paste your GitHub token first."); return; }
+    if (pin.length < 8) { toast("The PIN has 8 or more characters."); return; }
+    toast("Checking…");
+    try {
+      const r = await fetch(GH, {headers: {"Authorization": "Bearer " + t, "Accept": "application/vnd.github+json"}});
+      if (!r.ok) throw new Error(`GitHub did not accept the token (${r.status}).`);
+      const j = await r.json(); if (!j.permissions?.push) throw new Error("This token cannot write to the repo. Give it Contents: Read and write.");
+      RC = {token: t, key: await deriveKey(pin)}; store.set("botdesk.rc", JSON.stringify(RC));
+      $("#rcToken").value = ""; $("#rcPin").value = "";
+      toast("Phone control is on for this phone. Reloading…"); setTimeout(() => location.reload(), 900);
+    } catch(e) { toast(e.message); }
+  };
+  $("#rcOff").onclick = () => { try { localStorage.removeItem("botdesk.rc"); } catch(e) {} toast("Phone control is off on this phone."); setTimeout(() => location.reload(), 700); };
+  render(); loadPublic(); setInterval(loadPublic, REMOTE ? 30000 : 60000); setInterval(tickPublic, 30000);
+}
 }
 </script>
 </body>
