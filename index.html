@@ -30,7 +30,7 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .wrap{max-width:1280px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) max(16px,2vw,env(safe-area-inset-right)) max(40px,env(safe-area-inset-bottom)) max(16px,2vw,env(safe-area-inset-left));display:flex;flex-direction:column;gap:16px}
 .hd{font-family:"Barlow Condensed",Impact,sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:.95;margin:0}
 .num{font-family:"JetBrains Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
-.hero{position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--line);min-height:260px;padding:36px 28px 28px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px 28px}
+.hero{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--line);min-height:260px;padding:36px 28px 28px;display:flex;flex-wrap:wrap;align-items:flex-end;gap:18px 28px}
 .hero .sky{position:absolute;inset:0;width:100%;height:100%}
 .q{position:relative;flex:999 1 380px}
 .q blockquote{margin:0}
@@ -252,10 +252,10 @@ tr.new td{animation:nr 3s}
     <p class="small" id="rcState">Control your bots from this phone. Set it up once.</p>
     <div class="set"><div><label for="rcToken">GitHub token (fine-grained, Contents read and write, this repo only)</label><input id="rcToken" type="password" autocomplete="off" spellcheck="false"></div>
     <div><label for="rcPin">Control PIN (the same one you set in the desktop app)</label><input id="rcPin" type="password" autocomplete="off"></div>
-    <button id="rcSave">Save on this phone</button><button id="rcOff">Turn off on this phone</button></div>
+    <button id="rcSave">Save on this phone</button><button id="rcOff">Lock admin and forget this device</button></div>
     <p class="small">The token and a key made from your PIN stay on this phone only. Commands reach your PC in about 20 seconds.</p>
     <ul class="small" id="rcAcks" style="margin:6px 0 0;padding-left:18px"></ul></details>
-  <p class="small" style="margin:0">Paper trading, except Early Lock-In LIVE, which trades real money. Not financial advice.</p>
+  <p class="small" style="margin:0" id="footNote">Paper trading, except Early Lock-In LIVE, which trades real money. Not financial advice.</p>
 </div>
 
 <script type="module">
@@ -286,6 +286,9 @@ const BOTS = [
   ,{id:"fade", name:"Fade the Spike", script:"fade_bot.py", data:".kalshi_fade", stop:"STOP_FADE", color:"#19c2a4", re:/fade_bot\.py/i, blurb:"12–4 min left · buys against a spike when Kalshi overreacts",
    visor:"M15 30 L24 22 L32 28 L40 22 L49 30 L46 32 L40 27 L32 33 L24 27 L18 32 Z", glint:"M20 27 l3 -2.5", chest:"M26 54 Q32 46 38 54 M32 50 v6"}
 ];
+// Customer view (public site, not unlocked): the real-money bot is removed completely.
+const ADMIN = MODE === "public" && (() => { try { const rc = JSON.parse(localStorage.getItem("botdesk.rc") || "null"); return !!(rc && rc.key && localStorage.getItem("botdesk.admin") === "1"); } catch(e) { return false; } })();
+if (MODE === "public" && !ADMIN) { const i = BOTS.findIndex(b => b.real); if (i >= 0) BOTS.splice(i, 1); }
 const PUB = {id:"publish", name:"Publisher", script:"publish.py", data:".kalshi_publish", stop:"", color:"#e1121b", re:/publish\.py/i};
 const REC = {id:"recorder", name:"Recorder", script:"recorder.py", data:".kalshi_tape", stop:"", color:"#e1121b", re:/recorder\.py/i};
 const SUP = {id:"autostart", name:"Auto-start", script:"supervisor.py", data:".kalshi_desk", stop:"", color:"#e1121b", re:/supervisor\.py/i};
@@ -308,7 +311,7 @@ const store = {get(k,d){try{return localStorage.getItem(k) ?? d}catch(e){return 
 /* ---------- phone control: signed commands via the repo's 'cmd' branch ---------- */
 const REPO = "Nishan0879/kalshi-bot-desk", GH = "https://api.github.com/repos/" + REPO;
 let RC = (() => { try { return JSON.parse(store.get("botdesk.rc", "null")) || {}; } catch(e) { return {}; } })();
-let REMOTE = MODE === "public" && !!(RC.token && RC.key);
+let REMOTE = ADMIN && !!(RC.token && RC.key);
 let REMOTE_INFO = null, waitAck = new Map();
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 async function deriveKey(pin){
@@ -318,6 +321,27 @@ async function deriveKey(pin){
 async function hmacHex(keyHex, msg){
   const k = await crypto.subtle.importKey("raw", new Uint8Array(keyHex.match(/../g).map(h => parseInt(h, 16))), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg)));
+}
+async function adminOpen(keyHex, box){
+  // Publisher encrypts admin data with AES-256-GCM; key = HMAC-SHA256(PIN key, "botdesk-admin-enc-v1")
+  const enc = await hmacHex(keyHex, "botdesk-admin-enc-v1");
+  const k = await crypto.subtle.importKey("raw", new Uint8Array(enc.match(/../g).map(h => parseInt(h, 16))), "AES-GCM", false, ["decrypt"]);
+  const b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+  const pt = await crypto.subtle.decrypt({name: "AES-GCM", iv: b64(box.iv)}, k, b64(box.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+function lockAdmin(msg){ try { localStorage.removeItem("botdesk.admin"); } catch(e) {} toast(msg || "Admin locked."); setTimeout(() => location.reload(), 900); }
+async function unlockAdmin(){
+  const pin = prompt("Admin PIN:"); if (!pin) return;
+  toast("Checking…");
+  try {
+    const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache: "no-store"}); const j = await r.json();
+    if (!j.admin) { toast("Admin is not set up yet. Set the PIN in the desktop app, then restart the Publisher."); return; }
+    const key = await deriveKey(pin);
+    try { await adminOpen(key, j.admin); } catch(e) { toast("Wrong PIN."); return; }
+    RC = {...RC, key}; store.set("botdesk.rc", JSON.stringify(RC)); store.set("botdesk.admin", "1");
+    toast("Admin unlocked on this device."); setTimeout(() => location.reload(), 700);
+  } catch(e) { toast("Could not check the PIN: " + e.message); }
 }
 const ghHead = () => ({"Authorization": "Bearer " + RC.token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"});
 async function remoteSend(target, action){
@@ -782,6 +806,11 @@ async function loadPublic(){
     if (REMOTE) { try { r = await fetch(`${GH}/contents/data.json?ref=data&t=${Date.now()}`, {headers: {...ghHead(), "Accept": "application/vnd.github.raw+json"}, cache: "no-store"}); if (!r.ok) r = null; } catch(e) { r = null; } }
     if (!r) { r = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error("HTTP " + r.status); }
     const j = await r.json(); updated = Date.parse(j.updated_at);
+    if (ADMIN) {
+      if (!j.admin) toast("Admin data missing: set the PIN in the desktop app and restart the Publisher.");
+      else { try { const sec = await adminOpen(RC.key, j.admin); j.bots = {...j.bots, ...(sec.bots || {})}; j.remote = sec.remote || j.remote; }
+             catch(e) { lockAdmin("The PIN changed on the PC. Unlock admin again."); return; } }
+    }
     REMOTE_INFO = j.remote || null; paintRemote();
     for (const b of BOTS) { const d = j.bots?.[b.id] || {trades:[], start:100}; S[b.id].data = d; S[b.id].status = d.status || "stopped"; S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null; S[b.id].armed = !!d.armed; }
     live = true; tickPublic();
@@ -1019,7 +1048,13 @@ if (MODE === "app") {
   };
   bootApp();
 } else {
-  $("#rcBox").hidden = false;
+  $("#rcBox").hidden = !ADMIN;
+  { const h = $(".hero"); let t = null;   // hidden admin entry: press and hold the top banner for 1.5 s
+    const go = () => { t = setTimeout(() => { t = null; ADMIN ? (confirm("Lock admin on this device?") && lockAdmin()) : unlockAdmin(); }, 1500); };
+    const stop = () => { if (t) { clearTimeout(t); t = null; } };
+    h.addEventListener("pointerdown", e => { if (!e.target.closest("button")) go(); }); ["pointerup","pointerleave","pointercancel"].forEach(x => h.addEventListener(x, stop));
+    h.addEventListener("contextmenu", e => e.preventDefault()); }
+  if (MODE === "public") { const f = $("#footNote"); if (f) f.textContent = ADMIN ? "ADMIN · this device shows the LIVE bot and controls. Hold the top banner to lock." : "Paper-trading results: simulated trades at real Kalshi prices. Not financial advice."; }
   if (REMOTE) { $("#allBar").hidden = false;
     $("#allStart").onclick = e => remoteAct("all", "start", e.currentTarget);
     $("#allRestart").onclick = e => remoteAct("all", "restart", e.currentTarget);
@@ -1031,18 +1066,19 @@ if (MODE === "app") {
   $("#rcSave").onclick = async () => {
     const t = $("#rcToken").value.trim() || RC.token, pin = $("#rcPin").value;
     if (!t) { toast("Paste your GitHub token first."); return; }
-    if (pin.length < 8) { toast("The PIN has 8 or more characters."); return; }
+    if (pin && pin.length < 8) { toast("The PIN has 8 or more characters."); return; }
+    if (!pin && !RC.key) { toast("Type your PIN."); return; }
     toast("Checking…");
     try {
       const r = await fetch(GH, {headers: {"Authorization": "Bearer " + t, "Accept": "application/vnd.github+json"}});
       if (!r.ok) throw new Error(`GitHub did not accept the token (${r.status}).`);
       const j = await r.json(); if (!j.permissions?.push) throw new Error("This token cannot write to the repo. Give it Contents: Read and write.");
-      RC = {token: t, key: await deriveKey(pin)}; store.set("botdesk.rc", JSON.stringify(RC));
+      RC = {token: t, key: pin ? await deriveKey(pin) : RC.key}; store.set("botdesk.rc", JSON.stringify(RC));
       $("#rcToken").value = ""; $("#rcPin").value = "";
       toast("Phone control is on for this phone. Reloading…"); setTimeout(() => location.reload(), 900);
     } catch(e) { toast(e.message); }
   };
-  $("#rcOff").onclick = () => { try { localStorage.removeItem("botdesk.rc"); } catch(e) {} toast("Phone control is off on this phone."); setTimeout(() => location.reload(), 700); };
+  $("#rcOff").onclick = () => { try { localStorage.removeItem("botdesk.rc"); localStorage.removeItem("botdesk.admin"); } catch(e) {} toast("Admin and phone control are off on this device."); setTimeout(() => location.reload(), 700); };
   render(); loadPublic(); setInterval(loadPublic, REMOTE ? 30000 : 60000); setInterval(tickPublic, 30000);
 }
 }
