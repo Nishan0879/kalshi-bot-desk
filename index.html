@@ -271,11 +271,12 @@ const ALL = [...BOTS, PUB, REC];
 const TERMS = [...ALL, SUP];
 const GOAL = 300;
 if (MODE !== "app") for (let i = BOTS.length - 1; i >= 0; i--) if (BOTS[i].real) BOTS.splice(i, 1);   // real-money bot stays private
-const GROUPS = [   // card sections, in the order they trade in a window
+const GROUPS = [   // card sections; the real-money bot is pinned on top
+  {name: "Real money", note: "orders go to your Kalshi account", ids: ["live"]},
   {name: "Spike bots", note: "bet against an overreaction · 12–4 min left", ids: ["fade"]},
   {name: "Underdog bots", note: "cheap sides 5–30¢ the model says are worth more", ids: ["swing", "lite", "even", "chold"]},
   {name: "Favorite bots", note: "35–55¢ sides with a 65%+ win chance · sell at +50%", ids: ["half", "fav2r"]},
-  {name: "Lock-In bots", note: "near-certain side at the end of the window", ids: ["live", "early", "lockin"]},
+  {name: "Lock-In bots", note: "near-certain side at the end of the window", ids: ["early", "lockin"]},
 ];
 const WIN = {lockin:[0,55], early:[60,240], swing:[180,600], lite:[180,600], even:[180,600], half:[180,600], fav2r:[180,600], chold:[60,300], live:[60,240], fade:[240,720]};   // seconds before close each bot may trade
 const last = {}, seen = new Set(); let firstDraw = true;
@@ -385,7 +386,7 @@ function render(){
   $("#fTrades").textContent = n;
   const running = BOTS.filter(b => ["running","paused"].includes(S[b.id].status)).length;
   $("#fRun").textContent = live ? `● ${running} / ${BOTS.length} running` : "● – running";
-  const ranked = [...st].sort((a,b) => (b.s.done.length > 0) - (a.s.done.length > 0) || b.s.pnl - a.s.pnl);   // bots with trades first, then by P&L
+  const ranked = [...st].sort((a,b) => (!!b.b.real - !!a.b.real) || (b.s.done.length > 0) - (a.s.done.length > 0) || b.s.pnl - a.s.pnl);   // real bot pinned first   // bots with trades first, then by P&L
 
   $("#lb").innerHTML = ranked.map(({b, s}) => `<a class="panel lbi" href="#card-${b.id}" data-go="${b.id}" title="Go to the ${esc(b.name)} card"><span class="av">${mech(b,32)}</span><span style="font-weight:600">${esc(b.name)}</span><span class="num ${s.pnl>0?"up":s.pnl<0?"dn":"mu"}" style="font-weight:800;font-size:16px">${s.done.length?money(s.pnl):"$0.00"}</span><span class="small">${s.wins} W · ${s.losses} L${s.open?` · ${s.open} open`:""}</span><span class="num small">$${s.bank.toFixed(2)}</span></a>`).join("");
   const w = S.lockin.data?.windows; $("#pcheck").hidden = !w;
