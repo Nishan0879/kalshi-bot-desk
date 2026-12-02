@@ -270,7 +270,6 @@ const SUP = {id:"autostart", name:"Auto-start", script:"supervisor.py", data:".k
 const ALL = [...BOTS, PUB, REC];
 const TERMS = [...ALL, SUP];
 const GOAL = 300;
-if (MODE !== "app") for (let i = BOTS.length - 1; i >= 0; i--) if (BOTS[i].real) BOTS.splice(i, 1);   // real-money bot stays private
 const GROUPS = [   // card sections; the real-money bot is pinned on top
   {name: "Real money", note: "orders go to your Kalshi account", ids: ["live"]},
   {name: "Spike bots", note: "bet against an overreaction · 12–4 min left", ids: ["fade"]},
@@ -694,7 +693,7 @@ async function loadPublic(){
   try {
     const r = await fetch(DATA_URL + "?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) throw new Error("HTTP " + r.status);
     const j = await r.json(); updated = Date.parse(j.updated_at);
-    for (const b of BOTS) { const d = j.bots?.[b.id] || {trades:[], start:100}; S[b.id].data = d; S[b.id].status = d.status || "stopped"; S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null; }
+    for (const b of BOTS) { const d = j.bots?.[b.id] || {trades:[], start:100}; S[b.id].data = d; S[b.id].status = d.status || "stopped"; S[b.id].last = d.last_activity ? Date.parse(d.last_activity) : null; S[b.id].armed = !!d.armed; }
     live = true; tickPublic();
   } catch(e) { if (!updated) notice("Could not load the bot data yet. The page tries again every minute."); }
 }
