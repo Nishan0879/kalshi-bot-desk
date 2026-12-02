@@ -415,10 +415,7 @@ function render(){
       <div class="btns">${act}<button class="tr" data-act="trades" aria-pressed="${filter===b.id}" style="border-color:${b.color};color:${filter===b.id?"#fff":b.color}${filter===b.id?";background:"+b.color:""}">Trades (${s.tr.length})</button></div>
     </article>`;
   };
-  $("#cards").innerHTML = GROUPS.map(g => {
-    const list = byWindow.filter(x => g.ids.includes(x.b.id)); if (!list.length) return "";
-    return `<h3 class="grp"><span>${esc(g.name)}</span><span class="small">${esc(g.note)}</span></h3>` + list.map(card).join("");
-  }).join("") + byWindow.filter(x => !GROUPS.some(g => g.ids.includes(x.b.id))).map(card).join("");
+  $("#cards").innerHTML = [...byWindow].sort((x, y) => !!y.b.real - !!x.b.real).map(card).join("");   // no sections; real-money bot pinned first
   const fb = BOTS.find(b => b.id === filter);
   let rows = BOTS.filter(b => !fb || b === fb).flatMap(b => (S[b.id].data?.trades || []).map(t => ({b, t}))).sort((a,c) => Date.parse(c.t.ts) - Date.parse(a.t.ts));
   if (!fb) rows = rows.slice(0, 25);
