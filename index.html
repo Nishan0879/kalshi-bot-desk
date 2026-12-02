@@ -47,6 +47,8 @@ body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-se
 .lb{flex:1 1 100%;display:flex;flex-direction:column;gap:10px}
 .lbi{padding:6px 12px;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:0 10px;align-items:center}
 .lbi .av{grid-row:span 2}
+.allbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px}
+.allbar .small{margin-right:4px}
 .grp{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:14px 0 -4px;font-size:22px;letter-spacing:.02em;text-transform:uppercase}
 .grp:first-child{margin-top:0}
 .grp .small{text-transform:none;letter-spacing:0;font-weight:400;color:var(--mute)}
@@ -217,6 +219,7 @@ tr.new td{animation:nr 3s}
     <div class="term-h"><div class="tabs" id="termTabs"></div><span class="small" id="termNote"></span><button id="termStatus">Status</button><button id="termClose" aria-label="Close terminal">Close</button></div>
     <pre id="termOut" tabindex="0" aria-live="off"></pre>
   </section>
+  <div class="allbar" id="allBar" hidden><span class="small">All bots</span><button id="allStart">Start all</button><button id="allStop">Stop all</button><button id="allRestart">Restart all</button></div>
   <div class="cards" id="cards"></div>
   <section class="panel pubbar" id="pubbar" hidden></section>
   <section class="panel pubbar" id="recbar" hidden></section>
@@ -863,7 +866,35 @@ $("#refreshBtn").onclick = async () => {
   try { if (MODE === "app") { if (live) { await refresh(); await pollLive(); } else toast("Not connected to the bots yet."); } else await loadPublic(); }
   finally { setTimeout(() => b.classList.remove("spin"), 400); }
 };
-if (MODE === "app") bootApp(); else { render(); loadPublic(); setInterval(loadPublic, 60000); setInterval(tickPublic, 30000); }
+if (MODE === "app") {
+  $("#allBar").hidden = false;
+  const allBtns = ["#allStart", "#allStop", "#allRestart"].map(s => $(s));
+  let armed = null;
+  async function runAll(kind){
+    if (!live) { toast("Not connected to the bots yet."); return; }
+    allBtns.forEach(b => b.disabled = true);
+    let n = 0;
+    try {
+      for (const b of BOTS) {
+        const on = S[b.id].procs.length > 0;
+        try {
+          if (kind === "start" && !on) { if (await start(b)) n++; }
+          else if (kind === "stop" && on) { await stop(b); n++; }
+          else if (kind === "restart") { if (on) { await stop(b); await new Promise(r => setTimeout(r, 800)); } if (await start(b)) n++; }
+        } catch(e) { toast(`${b.name}: ${e.message}`); }
+      }
+      toast(n ? `${kind === "start" ? "Started" : kind === "stop" ? "Stopped" : "Restarted"} ${n} bot${n > 1 ? "s" : ""}.` : "Nothing to do.");
+    } finally { allBtns.forEach(b => b.disabled = false); setTimeout(refresh, 2500); }
+  }
+  $("#allStart").onclick = () => runAll("start");
+  $("#allRestart").onclick = () => runAll("restart");
+  $("#allStop").onclick = () => {                     // two clicks, so it is not stopped by mistake
+    const b = $("#allStop");
+    if (armed) { clearTimeout(armed); armed = null; b.textContent = "Stop all"; runAll("stop"); return; }
+    b.textContent = "Click again to stop all"; armed = setTimeout(() => { armed = null; b.textContent = "Stop all"; }, 4000);
+  };
+  bootApp();
+} else { render(); loadPublic(); setInterval(loadPublic, 60000); setInterval(tickPublic, 30000); }
 }
 </script>
 </body>
